@@ -3,7 +3,7 @@ import AutoTable from '../AutoTable';
 import { ValueType } from '../AbsTable';
 import { Table } from '../decorator/Decorators';
 import { Context } from '@kit.AbilityKit';
-import OfflinePageInfo from '../../../entity/OfflinePageInfo';
+import OfflinePageInfo from '../../../../entity/OfflinePageInfo';
 
 /**
  * 离线页面记录表

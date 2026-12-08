@@ -3,7 +3,7 @@ import AutoTable from '../AutoTable';
 import { ValueType } from '../AbsTable';
 import { Table } from '../decorator/Decorators';
 import { Context } from '@kit.AbilityKit';
-import UserScriptValue from '../../../entity/UserScriptValue';
+import UserScriptValue from '../../../../entity/UserScriptValue';
 
 /**
  * 用户脚本 GM 存储键值表

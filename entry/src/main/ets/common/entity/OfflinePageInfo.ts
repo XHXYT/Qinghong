@@ -1,4 +1,4 @@
-import { Column } from "../utils/database/decorator/Decorators";
+import { Column } from "../utils/storage/database/decorator/Decorators";
 
 /**
  * 离线页面记录（离线网页存档索引）

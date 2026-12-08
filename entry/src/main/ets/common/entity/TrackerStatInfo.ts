@@ -1,4 +1,4 @@
-import { Column } from "../utils/database/decorator/Decorators";
+import { Column } from "../utils/storage/database/decorator/Decorators";
 
 /**
  * 跟踪者统计（隐私报告）：按跟踪域名聚合被拦截的跟踪请求数与出现的网站

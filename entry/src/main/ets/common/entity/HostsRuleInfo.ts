@@ -1,4 +1,4 @@
-import { Column } from "../utils/database/decorator/Decorators";
+import { Column } from "../utils/storage/database/decorator/Decorators";
 
 /**
  * Hosts 规则：为指定域名指定解析 IP（host 唯一，类似系统 hosts）

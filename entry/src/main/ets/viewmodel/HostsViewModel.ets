@@ -1,6 +1,6 @@
 import { webview } from '@kit.ArkWeb';
 import { connection } from '@kit.NetworkKit';
-import { HostsDao } from '../common/utils/database/impl/HostsDao';
+import { HostsDao } from '../common/utils/storage/database/impl/HostsDao';
 import HostsRuleInfo from '../common/entity/HostsRuleInfo';
 import { _QhState } from '../entryability/AppState';
 import { createLogger } from '../common/utils/app/Logger';

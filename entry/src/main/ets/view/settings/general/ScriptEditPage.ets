@@ -1,7 +1,7 @@
 import { pasteboard } from '@kit.BasicServicesKit';
 import { NaviContainer } from '../../../components/NaviContainer';
 import { QhState } from '../../../entryability/AppState';
-import { UserScriptEngine } from '../../../common/utils/userscript/UserScriptEngine';
+import { UserScriptEngine } from '../../../common/utils/scripts/userscript/UserScriptEngine';
 import { scriptVM, ScriptViewModel } from '../../../viewmodel/ScriptViewModel';
 import UserScriptInfo from '../../../common/entity/UserScriptInfo';
 import { toastUtil } from '../../../common/utils/ui/ToastUtils';

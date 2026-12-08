@@ -1,6 +1,6 @@
 import { buffer } from '@kit.ArkTS';
-import { TrackerStatDao } from '../common/utils/database/impl/TrackerStatDao';
-import { ItpStatDao } from '../common/utils/database/impl/ItpStatDao';
+import { TrackerStatDao } from '../common/utils/storage/database/impl/TrackerStatDao';
+import { ItpStatDao } from '../common/utils/storage/database/impl/ItpStatDao';
 import TrackerStatInfo from '../common/entity/TrackerStatInfo';
 import ItpStatInfo from '../common/entity/ItpStatInfo';
 import { _QhState } from '../entryability/AppState';

@@ -1,5 +1,5 @@
 import { AppConstants } from "../constants/AppConstants";
-import { preferenceUtil } from "../utils/persistence/PreferenceUtil";
+import { preferenceUtil } from "../utils/storage/PreferenceUtil";
 import { ConfigurationConstant } from "@kit.AbilityKit";
 import { webview } from "@kit.ArkWeb";
 

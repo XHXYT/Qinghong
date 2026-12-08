@@ -1,11 +1,11 @@
 import { WebDavClient, WebDavConfig, ConnectionTestResult } from '@ya520/webdav';
 import { buffer, util } from '@kit.ArkTS';
-import { preferenceUtil } from '../common/utils/persistence/PreferenceUtil';
+import { preferenceUtil } from '../common/utils/storage/PreferenceUtil';
 import { AppConstants } from '../common/constants/AppConstants';
 import { appSettings, UISettings } from '../common/entity/SettingsModel';
 import { bookmarkVM } from './BookmarkViewModel';
 import BookmarkInfo from '../common/entity/BookmarkInfo';
-import { BookmarkDao } from '../common/utils/database/impl/BookmarkDao';
+import { BookmarkDao } from '../common/utils/storage/database/impl/BookmarkDao';
 import { _QhState } from '../entryability/AppState';
 import { createLogger } from '../common/utils/app/Logger';
 

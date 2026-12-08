@@ -1,4 +1,4 @@
-import { Column } from "../utils/database/decorator/Decorators";
+import { Column } from "../utils/storage/database/decorator/Decorators";
 
 /**
  * 浏览器扩展（Chrome Extension 兼容层）

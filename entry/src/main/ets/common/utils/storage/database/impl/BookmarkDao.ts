@@ -3,8 +3,8 @@ import AutoTable from '../AutoTable';
 import { ValueType } from '../AbsTable';
 import { Table } from '../decorator/Decorators';
 import { Context } from '@kit.AbilityKit';
-import { createLogger } from '../../app/Logger';
-import BookmarkInfo from '../../../entity/BookmarkInfo';
+import { createLogger } from '../../../app/Logger';
+import BookmarkInfo from '../../../../entity/BookmarkInfo';
 
 const logger = createLogger('BookmarkDao');
 

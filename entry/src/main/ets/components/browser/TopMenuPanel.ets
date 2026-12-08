@@ -13,7 +13,7 @@ import { tabsVM } from '../../viewmodel/TabsViewModel';
 import { bookmarkVM } from '../../viewmodel/BookmarkViewModel';
 import { scriptVM } from '../../viewmodel/ScriptViewModel';
 import { siteSettingsVM, SiteSettingsViewModel } from '../../viewmodel/SiteSettingsViewModel';
-import { UserScriptEngine } from '../../common/utils/userscript/UserScriptEngine';
+import { UserScriptEngine } from '../../common/utils/scripts/userscript/UserScriptEngine';
 import { toastUtil } from '../../common/utils/ui/ToastUtils';
 import BookmarkInfo from '../../common/entity/BookmarkInfo';
 import UserScriptInfo from '../../common/entity/UserScriptInfo';

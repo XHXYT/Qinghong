@@ -1,4 +1,4 @@
-import { Column } from "../utils/database/decorator/Decorators";
+import { Column } from "../utils/storage/database/decorator/Decorators";
 
 /**
  * 扩展存储键值（chrome.storage.local 持久化）

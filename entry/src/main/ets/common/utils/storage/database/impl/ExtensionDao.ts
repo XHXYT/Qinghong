@@ -3,7 +3,7 @@ import AutoTable from '../AutoTable';
 import { ValueType } from '../AbsTable';
 import { Table } from '../decorator/Decorators';
 import { Context } from '@kit.AbilityKit';
-import ExtensionInfo from '../../../entity/ExtensionInfo';
+import ExtensionInfo from '../../../../entity/ExtensionInfo';
 
 /**
  * 浏览器扩展表

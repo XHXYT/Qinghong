@@ -15,8 +15,8 @@ import { ChromeShim, ExtStorageGetRaw, ExtStorageSetRaw, ExtStorageRemoveRaw, Ex
   ExtNotifyRaw, ExtStoreInstallRaw, ExtGetContextsRaw, ExtSetBadgeRaw, ExtPortConnectRaw, ExtPortMsgRaw, ExtPortDisconnectRaw } from '../common/utils/extension/ChromeShim';
 import { ResourceUtils } from '../common/utils/app/ResourceUtil';
 import { HttpDownloader, StreamOptions } from '../common/utils/download/HttpDownloader';
-import { ExtensionDao } from '../common/utils/database/impl/ExtensionDao';
-import { ExtensionValueDao } from '../common/utils/database/impl/ExtensionValueDao';
+import { ExtensionDao } from '../common/utils/storage/database/impl/ExtensionDao';
+import { ExtensionValueDao } from '../common/utils/storage/database/impl/ExtensionValueDao';
 import ExtensionInfo from '../common/entity/ExtensionInfo';
 import { appSettings } from '../common/entity/SettingsModel';
 import { TabInfo, tabsVM } from './TabsViewModel';

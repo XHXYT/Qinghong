@@ -1,10 +1,10 @@
 import { http } from '@kit.NetworkKit';
 import { _QhState } from '../entryability/AppState';
 import SearchHistoryInfo from '../common/entity/SearchHistoryInfo';
-import { SearchHistoryDao } from '../common/utils/database/impl/SearchHistoryDao';
+import { SearchHistoryDao } from '../common/utils/storage/database/impl/SearchHistoryDao';
 import { SearchEngine, SearchEngines, UrlUtils } from '../common/constants/SearchEngines';
-import { BookmarkDao } from '../common/utils/database/impl/BookmarkDao';
-import { HistoryDao } from '../common/utils/database/impl/HistoryDao';
+import { BookmarkDao } from '../common/utils/storage/database/impl/BookmarkDao';
+import { HistoryDao } from '../common/utils/storage/database/impl/HistoryDao';
 import { appSettings } from '../common/entity/SettingsModel';
 import { tabsVM } from './TabsViewModel';
 import { PrefetchUtils } from '../common/utils/web/PrefetchUtils';

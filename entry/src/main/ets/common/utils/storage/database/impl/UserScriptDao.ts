@@ -3,7 +3,7 @@ import AutoTable from '../AutoTable';
 import { ValueType } from '../AbsTable';
 import { Table } from '../decorator/Decorators';
 import { Context } from '@kit.AbilityKit';
-import UserScriptInfo from '../../../entity/UserScriptInfo';
+import UserScriptInfo from '../../../../entity/UserScriptInfo';
 
 /**
  * 用户脚本表

@@ -2,7 +2,7 @@ import { http } from '@kit.NetworkKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { _QhState } from '../../../entryability/AppState';
-import { preferenceUtil } from '../persistence/PreferenceUtil';
+import { preferenceUtil } from '../storage/PreferenceUtil';
 import { AppConstants } from '../../constants/AppConstants';
 import { createLogger } from '../app/Logger';
 

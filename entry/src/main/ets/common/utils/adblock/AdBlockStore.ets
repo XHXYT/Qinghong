@@ -1,4 +1,4 @@
-import { preferenceUtil } from '../persistence/PreferenceUtil';
+import { preferenceUtil } from '../storage/PreferenceUtil';
 import { AppConstants } from '../../constants/AppConstants';
 
 /**

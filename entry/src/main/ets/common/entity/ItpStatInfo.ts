@@ -1,5 +1,5 @@
 
-import { Column } from "../utils/database/decorator/Decorators";
+import { Column } from "../utils/storage/database/decorator/Decorators";
 
 /**
  * 智能防跟踪（ITP）拦截统计（隐私报告）：按被拦截跟踪域名聚合拦截次数与触发网站

@@ -1,8 +1,8 @@
 import { fileIo } from '@kit.CoreFileKit';
 import { buffer } from '@kit.ArkTS';
 import PasswordInfo from '../common/entity/PasswordInfo';
-import { PasswordDao } from '../common/utils/database/impl/PasswordDao';
-import { PasswordNeverDao } from '../common/utils/database/impl/PasswordNeverDao';
+import { PasswordDao } from '../common/utils/storage/database/impl/PasswordDao';
+import { PasswordNeverDao } from '../common/utils/storage/database/impl/PasswordNeverDao';
 import { _QhState } from '../entryability/AppState';
 
 /** 保存密码提示决策 */

@@ -39,7 +39,7 @@ import { scriptVM } from '../../viewmodel/ScriptViewModel';
 import { extensionVM } from '../../viewmodel/ExtensionViewModel';
 import { ExtensionResources, EXT_SCHEME_PREFIX } from '../../common/utils/extension/ExtensionResources';
 import { translateVM } from '../../viewmodel/TranslateViewModel';
-import { GmValueRaw, GmDeleteValueRaw, GmOpenTabRaw, GmClipboardRaw, GmNotifyRaw, GmDownloadRaw, GmMenuRaw, GmMenuIdRaw } from '../../common/utils/userscript/GmRuntime';
+import { GmValueRaw, GmDeleteValueRaw, GmOpenTabRaw, GmClipboardRaw, GmNotifyRaw, GmDownloadRaw, GmMenuRaw, GmMenuIdRaw } from '../../common/utils/scripts/userscript/GmRuntime';
 import { ExtNotifyRaw } from '../../common/utils/extension/ChromeShim';
 import { kbShortcutDispatch } from '../../common/utils/ui/KbShortcutDispatch';
 import { NetDiagnose, DiagnoseResult, SegmentState } from '../../common/utils/network/NetDiagnose';

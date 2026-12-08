@@ -1,4 +1,4 @@
-import { Column } from "../utils/database/decorator/Decorators";
+import { Column } from "../utils/storage/database/decorator/Decorators";
 
 /**
  * 用户脚本 GM 存储键值（GM_setValue/GM_getValue 持久化）

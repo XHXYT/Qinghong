@@ -2,7 +2,7 @@ import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { _QhState } from '../entryability/AppState';
 import DownloadRecordInfo from '../common/entity/DownloadRecordInfo';
-import { DownloadRecordDao } from '../common/utils/database/impl/DownloadRecordDao';
+import { DownloadRecordDao } from '../common/utils/storage/database/impl/DownloadRecordDao';
 import { UrlUtils } from '../common/constants/SearchEngines';
 import { createLogger } from '../common/utils/app/Logger';
 import { toastUtil } from '../common/utils/ui/ToastUtils';

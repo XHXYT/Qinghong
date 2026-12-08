@@ -1,4 +1,4 @@
-import { Column } from "../utils/database/decorator/Decorators";
+import { Column } from "../utils/storage/database/decorator/Decorators";
 
 /**
  * 下载记录（@ObservedV2：列表行细粒度观察，属性级刷新不重建行组件）

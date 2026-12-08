@@ -1,6 +1,6 @@
 import { NaviContainer, NaviBarButton } from '../../../components/NaviContainer';
 import { QhState } from '../../../entryability/AppState';
-import { UserScriptEngine } from '../../../common/utils/userscript/UserScriptEngine';
+import { UserScriptEngine } from '../../../common/utils/scripts/userscript/UserScriptEngine';
 import { scriptVM } from '../../../viewmodel/ScriptViewModel';
 import { tabsVM } from '../../../viewmodel/TabsViewModel';
 import UserScriptInfo from '../../../common/entity/UserScriptInfo';

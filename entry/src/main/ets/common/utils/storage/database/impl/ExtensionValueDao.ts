@@ -3,7 +3,7 @@ import AutoTable from '../AutoTable';
 import { ValueType } from '../AbsTable';
 import { Table } from '../decorator/Decorators';
 import { Context } from '@kit.AbilityKit';
-import ExtensionValue from '../../../entity/ExtensionValue';
+import ExtensionValue from '../../../../entity/ExtensionValue';
 
 /**
  * 扩展存储键值表（chrome.storage.local）

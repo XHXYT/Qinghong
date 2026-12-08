@@ -1,4 +1,4 @@
-import { SiteSettingDao } from '../common/utils/database/impl/SiteSettingDao';
+import { SiteSettingDao } from '../common/utils/storage/database/impl/SiteSettingDao';
 import SiteSettingInfo from '../common/entity/SiteSettingInfo';
 import { appSettings } from '../common/entity/SettingsModel';
 import { ResourceUtils } from '../common/utils/app/ResourceUtil';

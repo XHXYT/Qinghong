@@ -1,4 +1,4 @@
-import { createLogger } from '../app/Logger';
+import { createLogger } from '../../app/Logger';
 
 const logger = createLogger('UserScriptEngine')
 

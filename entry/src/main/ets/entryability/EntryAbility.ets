@@ -4,7 +4,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { AvoidanceManager, SmartAvoidance } from '../common/utils/ui/AvoidManager';
 import { QhState, _QhState } from './AppState';
 import { toastUtil } from '../common/utils/ui/ToastUtils';
-import { preferenceUtil } from '../common/utils/persistence/PreferenceUtil';
+import { preferenceUtil } from '../common/utils/storage/PreferenceUtil';
 import { kvDbUtil } from '../common/utils/storage/KVdbUtil';
 import { appSettings, UISettings } from '../common/entity/SettingsModel';
 import { syncVM } from '../viewmodel/SyncViewModel';

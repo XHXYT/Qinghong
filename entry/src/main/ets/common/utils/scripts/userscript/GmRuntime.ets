@@ -1,4 +1,4 @@
-import UserScriptInfo from '../../entity/UserScriptInfo';
+import UserScriptInfo from '../../../entity/UserScriptInfo';
 
 /**
  * GM_* API 运行时：注入页面的 JS 桥核心 + 每脚本沙箱包装生成。

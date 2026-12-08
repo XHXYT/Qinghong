@@ -12,7 +12,7 @@ import { HomeImmersive } from '../../common/utils/home/HomeImmersive';
 import { homeBg } from '../../common/utils/home/HomeBg';
 import { toolbarEventRunner } from '../../common/utils/ui/ToolbarEventRunner';
 import { scriptVM } from '../../viewmodel/ScriptViewModel';
-import { GmMenuCommand } from '../../common/utils/userscript/GmRuntime';
+import { GmMenuCommand } from '../../common/utils/scripts/userscript/GmRuntime';
 import { ExtToolbarButton } from '../extension/ExtToolbarButton';
 import { ExtPinnedIcons } from '../extension/ExtPinnedIcons';
 

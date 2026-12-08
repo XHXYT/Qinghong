@@ -2,7 +2,7 @@ import { webview } from '@kit.ArkWeb';
 import { url } from '@kit.ArkTS';
 import { appSettings } from '../../entity/SettingsModel';
 import SiteSettingInfo from '../../entity/SiteSettingInfo';
-import { SiteSettingDao } from '../database/impl/SiteSettingDao';
+import { SiteSettingDao } from '../storage/database/impl/SiteSettingDao';
 import { _QhState } from '../../../entryability/AppState';
 
 /** 站点级"走代理"覆盖 key（site_setting 表） */
