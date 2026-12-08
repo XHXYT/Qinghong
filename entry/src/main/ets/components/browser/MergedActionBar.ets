@@ -4,9 +4,6 @@ import { browserVM } from '../../viewmodel/BrowserViewModel';
 import { UISettings, appSettings } from '../../common/entity/SettingsModel';
 import { MenuEntry } from '../../common/constants/MenuEntries';
 import { menuVM } from '../../viewmodel/MenuViewModel';
-import { sniffVM } from '../../viewmodel/SniffViewModel';
-import { ResourceSniffPanel } from './ResourceSniffPanel';
-import { BookmarkEditor } from './BookmarkEditor';
 import { addressDisplayText, AddressEntryIcon } from './AddressBar';
 import { searchVM } from '../../viewmodel/SearchViewModel';
 import { SearchSuggestPanel } from './SearchSuggestPanel';
@@ -41,12 +38,6 @@ export struct MergedActionBar {
     .width('100%')
     .height(46)
     .justifyContent(FlexAlign.Center)
-  }
-
-  /** 添加书签编辑器：sheet 内局部 Navigation 路由 */
-  @Builder
-  bookmarkEditorBuilder() {
-    BookmarkEditor()
   }
 
   @Builder
@@ -397,6 +388,7 @@ export struct MergedActionBar {
           },
           onDisappear: () => {
             menuVM.showMenu = false
+            menuVM.onMenuSheetClosed()
           }
         })
       }
@@ -446,29 +438,5 @@ export struct MergedActionBar {
     // 主页沉浸时背景透明，透出全屏主页背景层
     .backgroundColor(HomeImmersive.active() ? Color.Transparent
       : ActionBarColor.bg($r('sys.color.comp_background_primary'), this.barPosition === 'top'))
-    .bindSheet(menuVM.showBookmarkEditor!!, this.bookmarkEditorBuilder(), {
-      height: 560,
-      dragBar: true,
-      showClose: false,
-      backgroundColor: $r('sys.color.comp_background_primary'),
-      onDisappear: (): void => {
-        menuVM.showBookmarkEditor = false
-      }
-    })
-    .bindSheet(sniffVM.showPanel!!, this.sniffPanelBuilder(), {
-      height: 560,
-      dragBar: true,
-      showClose: false,
-      backgroundColor: $r('sys.color.comp_background_primary'),
-      onDisappear: (): void => {
-        sniffVM.showPanel = false
-      }
-    })
-  }
-
-  /** 资源嗅探半模态面板 */
-  @Builder
-  sniffPanelBuilder() {
-    ResourceSniffPanel()
   }
 }

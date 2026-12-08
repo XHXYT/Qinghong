@@ -3,9 +3,6 @@ import { tabsVM } from '../../viewmodel/TabsViewModel';
 import { browserVM } from '../../viewmodel/BrowserViewModel';
 import { MenuEntry } from '../../common/constants/MenuEntries';
 import { menuVM } from '../../viewmodel/MenuViewModel';
-import { sniffVM } from '../../viewmodel/SniffViewModel';
-import { ResourceSniffPanel } from './ResourceSniffPanel';
-import { BookmarkEditor } from './BookmarkEditor';
 import { ActionBarColor } from '../../common/utils/ui/ActionBarColor';
 import { HomeImmersive } from '../../common/utils/home/HomeImmersive';
 import { toolbarEventRunner } from '../../common/utils/ui/ToolbarEventRunner';
@@ -32,12 +29,6 @@ export struct BrowserToolbar {
     .width('100%')
     .height(46)
     .justifyContent(FlexAlign.Center)
-  }
-
-  /** 添加书签编辑器：sheet 内局部 Navigation 路由（独立组件挂载，页由系统路由表解析） */
-  @Builder
-  bookmarkEditorBuilder() {
-    BookmarkEditor()
   }
 
   @Builder
@@ -219,6 +210,7 @@ export struct BrowserToolbar {
         },
         onDisappear: () => {
           menuVM.showMenu = false
+          menuVM.onMenuSheetClosed()
         }
       })
     }
@@ -239,30 +231,6 @@ export struct BrowserToolbar {
     // 主页沉浸时背景透明，透出全屏主页背景层
     .backgroundColor(HomeImmersive.active() ? Color.Transparent
       : ActionBarColor.bg($r('sys.color.comp_background_primary'), false))
-    .bindSheet(menuVM.showBookmarkEditor!!, this.bookmarkEditorBuilder(), {
-      height: 560,
-      dragBar: true,
-      showClose: false,
-      backgroundColor: $r('sys.color.comp_background_primary'),
-      onDisappear: (): void => {
-        menuVM.showBookmarkEditor = false
-      }
-    })
-    .bindSheet(sniffVM.showPanel!!, this.sniffPanelBuilder(), {
-      height: 560,
-      dragBar: true,
-      showClose: false,
-      backgroundColor: $r('sys.color.comp_background_primary'),
-      onDisappear: (): void => {
-        sniffVM.showPanel = false
-      }
-    })
-  }
-
-  /** 资源嗅探半模态面板 */
-  @Builder
-  sniffPanelBuilder() {
-    ResourceSniffPanel()
   }
 
   navColor(enabled: boolean): ResourceColor {

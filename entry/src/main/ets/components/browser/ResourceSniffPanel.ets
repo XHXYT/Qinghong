@@ -1,8 +1,9 @@
 import { QhState } from '../../entryability/AppState';
 import { sniffVM, SniffResource, ResourceSniffViewModel } from '../../viewmodel/SniffViewModel';
+import { globalSheetVM } from '../../common/utils/ui/GlobalSheet';
 
 /**
- * 资源嗅探半模态面板（Toolbar/MergedActionBar bindSheet 挂载）：
+ * 资源嗅探半模态面板（全局半模态 globalSheetVM 挂载）：
  * 筛选（全部/视频/音频/图片）+ 当前页媒体资源列表；
  * 点击下载、长按复制链接
  */
@@ -82,7 +83,7 @@ export struct ResourceSniffPanel {
           .fontSize(18)
           .fontColor([$r('sys.color.font_secondary')])
           .onClick(() => {
-            sniffVM.showPanel = false
+            globalSheetVM.close()
           })
       }
       .width('100%')

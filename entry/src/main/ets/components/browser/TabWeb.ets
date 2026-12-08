@@ -1719,7 +1719,8 @@ export struct TabWeb {
   /**
    * 色彩模式：提取页面顶部/底部条带颜色供操作栏自适应（提取失败保持默认色）。
    * 优先采样网页顶部/底部（elementFromPoint 逐点取元素/祖先不透明背景色，顶部检测 linear-gradient 渐变），
-   * 顶部无采样结果回退 meta theme-color，再回退 body/html 背景；底部仅取视口底部条带平均色（底栏附近背景色）。
+   * 采样色按 16 级量化分桶取众数为主色——避免按钮等少数元素颜色把均值带偏（如百度结果页搜索按钮把白底平均成淡蓝），
+   * 顶部无采样结果回退 meta theme-color，再回退 body/html 背景；底部仅取视口底部条带主色（底栏附近背景色）。
    * 返回 ["#hex顶部", "#hex顶部渐变端色", "#hex底部"]，渐变端色/底部色缺失为 ""
    */
   private detectThemeColor(): void {
@@ -1745,15 +1746,17 @@ export struct TabWeb {
       'return{c:a,g:b&&b[0]===a[0]&&b[1]===a[1]&&b[2]===a[2]?null:b}}}}' +
       'var k=pc(st.backgroundColor);if(k)return{c:k,g:null};el=el.parentElement;g++}return null}' +
       'function at(x,y){var el=document.elementFromPoint(x,y);return el?eb(el):null}' +
-      'var w=innerWidth,r=[0,0,0],n=0,ga=null,gb=null;' +
-      'for(var y=2;y<=44;y+=7){for(var i=1;i<=3;i++){var q=at(w*i/4,y);' +
-      'if(q){r[0]+=q.c[0];r[1]+=q.c[1];r[2]+=q.c[2];n++;if(q.g&&!ga){ga=q.c;gb=q.g}}}}' +
-      'var rb=[0,0,0],nb=0;' +
-      'for(var y2=innerHeight-4;y2>=innerHeight-44;y2-=7){for(var i2=1;i2<=3;i2++){var q2=at(w*i2/4,y2);' +
-      'if(q2){rb[0]+=q2.c[0];rb[1]+=q2.c[1];rb[2]+=q2.c[2];nb++}}}' +
-      'var bs=nb>0?hx([rb[0]/nb,rb[1]/nb,rb[2]/nb]):"";' +
+      'function qk(c){return hx([Math.floor(c[0]/16)*16,Math.floor(c[1]/16)*16,Math.floor(c[2]/16)*16])}' +
+      'function dom(s){var b=null,bn=0;for(var k in s){if(s[k].n>bn){bn=s[k].n;b=s[k].c}}return b?hx(b):""}' +
+      'var w=innerWidth,ts={},ga=null,gb=null,n=0;' +
+      'for(var y=2;y<=44;y+=7){for(var i=1;i<=4;i++){var q=at(w*i/5,y);' +
+      'if(q){n++;var k=qk(q.c);ts[k]=ts[k]||{c:q.c,n:0};ts[k].n++;if(q.g&&!ga){ga=q.c;gb=q.g}}}}' +
+      'var bts={},nb=0;' +
+      'for(var y2=innerHeight-4;y2>=innerHeight-44;y2-=7){for(var i2=1;i2<=4;i2++){var q2=at(w*i2/5,y2);' +
+      'if(q2){nb++;var k2=qk(q2.c);bts[k2]=bts[k2]||{c:q2.c,n:0};bts[k2].n++}}}' +
+      'var bs=dom(bts);' +
       'if(n>0){if(ga&&gb)return JSON.stringify([hx(ga),hx(gb),bs]);' +
-      'return JSON.stringify([hx([r[0]/n,r[1]/n,r[2]/n]),"",bs])}' +
+      'return JSON.stringify([dom(ts),"",bs])}' +
       'var m=document.querySelector(\'meta[name="theme-color"]\');' +
       'if(m&&m.content)return JSON.stringify([m.content,"",bs]);' +
       'var b=eb(document.body)||eb(document.documentElement);' +

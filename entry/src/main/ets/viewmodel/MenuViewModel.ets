@@ -31,6 +31,7 @@ import { shortcutVM, ShortcutViewModel } from './ShortcutViewModel';
 import { PublicDownloadDir } from '../common/utils/download/PublicDownloadDir';
 import { createLogger } from '../common/utils/app/Logger';
 import { devtoolsVM } from '../common/utils/DevTools';
+import { globalSheetVM, SHEET_ID_BOOKMARK_EDITOR } from '../common/utils/ui/GlobalSheet';
 
 const logger = createLogger('MenuVM');
 
@@ -86,8 +87,6 @@ export class MenuViewModel {
   /** 添加书签流程状态（编辑器局部路由共享） */
   /** 编辑器局部路由栈（全屏 cover 内 Navigation，独立于主路由） */
   editorStack: NavPathStack = new NavPathStack()
-  /** 添加书签编辑器可见性 */
-  @Trace showBookmarkEditor: boolean = false
   /** 编辑态：当前页已收藏，编辑存储的书签数据 */
   @Trace editorIsEdit: boolean = false
   /** 文件夹选择页服务对象：bookmark 书签位置（带添加按钮） | newFolder 新文件夹的父位置（不带） */
@@ -112,8 +111,6 @@ export class MenuViewModel {
   private moveFolderSources: string[] = []
   /** 移动场景：待移动的书签 id 列表 */
   private moveBookmarkIds: number[] = []
-  /** 编辑器 sheet 关闭回调（书签页等自建宿主同步关闭自己的 sheet） */
-  onEditorClosed: (() => void) | null = null
   /** 编辑器正在编辑的书签 id（-1 = 新增；用于保存时区分插入/更新） */
   private editingId: number = -1
   /** 文件夹编辑模式（新建文件夹页兼做编辑文件夹页） */
@@ -207,8 +204,7 @@ export class MenuViewModel {
     this.folderEditMode = false
     this.folderCreateMode = false
     this.editFolderPath = ''
-    this.onEditorClosed = null
-    this.showBookmarkEditor = true
+    globalSheetVM.open(SHEET_ID_BOOKMARK_EDITOR)
     bookmarkVM.loadAll().then((): void => {
       this.loadFolderRegistry()
     }).catch(() => {
@@ -348,14 +344,9 @@ export class MenuViewModel {
     }
   }
 
-  /** 关闭编辑器 sheet（浏览器菜单宿主 + 书签页自建宿主） */
+  /** 关闭编辑器 sheet（全局半模态，任意入口共用） */
   closeEditorSheet(): void {
-    this.showBookmarkEditor = false
-    const cb: (() => void) | null = this.onEditorClosed
-    this.onEditorClosed = null
-    if (cb !== null) {
-      cb()
-    }
+    globalSheetVM.close()
   }
 
   /** 加载文件夹注册表（设置存储 + 书签中出现的路径合并，注册表条目优先）；同步顺序值映射 */
@@ -1027,6 +1018,8 @@ export class MenuViewModel {
 
   /** 按定制菜单布局构建分页：每页（4 或 2）行 × 5 列；keepPosition=true 时保持当前页与展开态 */
   buildMenuPages(keepPosition: boolean = false): void {
+    // 菜单重新打开：丢弃上一轮挂起的开弹窗回调（用户意图已变）
+    this.pendingOpenAfterMenu = null
     const ids = appSettings.menu_layout !== ''
       ? appSettings.menu_layout.split(',')
       : MenuEntries.DEFAULT_MENU
@@ -1146,16 +1139,26 @@ export class MenuViewModel {
     return Number.isNaN(n) || n <= 0 ? 100 : Math.round(n)
   }
 
-  /** 菜单内打开半模态：先关菜单面板，待其关闭动画结束后再弹，避免双层 sheet 冲突闪屏 */
+  /** 菜单关闭后待执行的开弹窗回调（等菜单 bindSheet onDisappear（关闭动画真正结束）再执行，避免同窗口双 sheet 冲突闪屏） */
+  private pendingOpenAfterMenu: (() => void) | null = null
+
+  /** 菜单内打开半模态：先关菜单面板，待其 onDisappear（关闭动画结束）后再弹 */
   private openSheetAfterMenuClosed(open: () => void): void {
     if (!this.showMenu) {
       open()
       return
     }
+    this.pendingOpenAfterMenu = open
     this.showMenu = false
-    setTimeout((): void => {
-      open()
-    }, 300)
+  }
+
+  /** 菜单面板关闭动画结束（bindSheet onDisappear）回调：执行挂起的开弹窗动作 */
+  onMenuSheetClosed(): void {
+    const pending: (() => void) | null = this.pendingOpenAfterMenu
+    this.pendingOpenAfterMenu = null
+    if (pending !== null) {
+      pending()
+    }
   }
 
   /** 弹出半模态单选（复用设置页同款 SheetPicker） */
@@ -1460,7 +1463,10 @@ export class MenuViewModel {
         return false
       }
       case 'add_bookmark':
-        this.openBookmarkEditor()
+        // 编辑器与菜单同为 bindSheet 且挂同一节点：先关菜单待关闭动画结束再弹，避免双层 sheet 冲突闪屏
+        this.openSheetAfterMenuClosed((): void => {
+          this.openBookmarkEditor()
+        })
         return true
       case 'add_home_favorite': {
         // 添加主页收藏：已是主页收藏则移除（toggle）；书签不存在时顺带建档

@@ -42,6 +42,21 @@ import { ExtPopupView } from '../components/extension/ExtPopupView';
 import { extensionVM } from '../viewmodel/ExtensionViewModel';
 import { DevToolsDock } from '../components/browser/DevToolsDock';
 import { devtoolsVM } from '../common/utils/DevTools';
+import { globalSheetVM, SHEET_ID_BOOKMARK_EDITOR, SHEET_ID_SNIFF_PANEL } from '../common/utils/ui/GlobalSheet';
+import { BookmarkEditor } from '../components/browser/BookmarkEditor';
+import { ResourceSniffPanel } from '../components/browser/ResourceSniffPanel';
+
+/** 全局半模态内容：书签添加/编辑器 */
+@Builder
+function GlobalBookmarkEditorSheet() {
+  BookmarkEditor()
+}
+
+/** 全局半模态内容：资源嗅探面板 */
+@Builder
+function GlobalSniffPanelSheet() {
+  ResourceSniffPanel()
+}
 
 @Entry
 @ComponentV2
@@ -49,6 +64,8 @@ struct Index {
 
   /** 扩展 popup 半模态开关：bindSheet isShow 需本地 @Local 布尔驱动（VM 回调同步），表达式参数对已打开 sheet 的关闭不可靠 */
   @Local popupSheetVisible: boolean = false
+  /** 全局半模态开关：同上本地 @Local 驱动（内容经 globalSheetVM 注册/打开） */
+  @Local globalSheetVisible: boolean = false
   /** DevTools 分屏容器尺寸（拖拽换算占比用） */
   @Local splitW: number = 0
   @Local splitH: number = 0
@@ -59,6 +76,12 @@ struct Index {
     // 扩展 popup 开关回调 → 驱动 bindSheet isShow
     extensionVM.onPopupVisibilityChanged = (open: boolean): void => {
       this.popupSheetVisible = open
+    }
+    // 全局半模态：注册内容 + 开关回调（驱动根节点 bindSheet isShow）
+    globalSheetVM.register(SHEET_ID_BOOKMARK_EDITOR, wrapBuilder(GlobalBookmarkEditorSheet))
+    globalSheetVM.register(SHEET_ID_SNIFF_PANEL, wrapBuilder(GlobalSniffPanelSheet))
+    globalSheetVM.onVisibilityChanged = (open: boolean): void => {
+      this.globalSheetVisible = open
     }
     this.registerExternalUrlHandler()
     this.setupKeyboardAvoid()
@@ -631,6 +654,14 @@ struct Index {
     }
   }
 
+  /** 全局半模态内容（当前注册内容动态渲染） */
+  @Builder
+  globalSheetBuilder() {
+    if (globalSheetVM.content !== null) {
+      globalSheetVM.content.builder()
+    }
+  }
+
   /** 主页滑动导航判定：右滑后退（标签栈回退）、左滑前进（返回离开主页前的页面） */
   private handleSwipeNav(dx: number, dy: number): void {
     if (!appSettings.swipe_nav_enabled) {
@@ -952,6 +983,17 @@ struct Index {
         backgroundColor: extensionVM.popupBg !== '' ? extensionVM.popupBg : $r('sys.color.comp_background_primary'),
         onDisappear: (): void => {
           extensionVM.closePopup()
+        }
+      })
+      // 全局半模态：唯一宿主（挂根节点永不卸载），任意页面经 globalSheetVM.open() 弹出
+      .bindSheet(this.globalSheetVisible, this.globalSheetBuilder(), {
+        height: globalSheetVM.height,
+        preferType: globalSheetVM.preferType,
+        dragBar: globalSheetVM.dragBar,
+        showClose: globalSheetVM.showClose,
+        backgroundColor: $r('sys.color.comp_background_primary'),
+        onDisappear: (): void => {
+          globalSheetVM.onSheetDisappeared()
         }
       })
       // 键盘快捷键：根节点按键分发（匹配设置页自定义组合）

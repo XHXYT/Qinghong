@@ -136,6 +136,12 @@ struct AboutPage {
     }, 'aboutProjectIntro')
   }
 
+  /** 打开链接新标签页并退回浏览器主页（当前页可见加载反馈） */
+  private openLinkAndLeave(url: string): void {
+    tabsVM.newTab(url)
+    QhState.popToRoot()
+  }
+
   aboutToAppear(): void {
     this.versionName = this.loadVersionName()
     this.engineLabel = this.loadEngineLabel()
@@ -178,7 +184,7 @@ struct AboutPage {
         type: ItemActionType.ROUTER,
         id: 'author_home',
         onChange: (): void => {
-          tabsVM.newTab(GITHUB_OWNER_URL)
+          this.openLinkAndLeave(GITHUB_OWNER_URL)
         }
       }),
       new CustomItemInfo({
@@ -187,7 +193,7 @@ struct AboutPage {
         type: ItemActionType.ROUTER,
         id: 'project_repo',
         onChange: (): void => {
-          tabsVM.newTab(GITHUB_REPO_URL)
+          this.openLinkAndLeave(GITHUB_REPO_URL)
         }
       })
     ]
@@ -383,7 +389,8 @@ struct AboutPage {
         .padding({ left: 16, right: 16 })
         .backgroundColor(QhState.currentThemeColor)
         .onClick(() => {
-          tabsVM.newTab(lib.url)
+          this.showLibsSheet = false
+          this.openLinkAndLeave(lib.url)
         })
         Blank()
       }

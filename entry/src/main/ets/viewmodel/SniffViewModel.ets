@@ -5,6 +5,7 @@ import { netLogVM, NetLogEntry, NetworkLogViewModel } from './NetworkLogViewMode
 import { downloadVM } from './DownloadViewModel';
 import { WebScripts } from '../common/utils/scripts/WebScripts';
 import { toastUtil } from '../common/utils/ui/ToastUtils';
+import { globalSheetVM, SHEET_ID_SNIFF_PANEL } from '../common/utils/ui/GlobalSheet';
 
 /** 嗅探到的媒体资源条目（kind: video | audio | image） */
 export class SniffResource {
@@ -39,8 +40,6 @@ class SniffRawItem {
 @ObservedV2
 export class ResourceSniffViewModel {
 
-  /** 嗅探面板显隐（Toolbar/MergedActionBar bindSheet 绑定） */
-  @Trace showPanel: boolean = false
   @Trace resources: SniffResource[] = []
   @Trace filter: string = 'all'
   @Trace collecting: boolean = false
@@ -60,14 +59,14 @@ export class ResourceSniffViewModel {
     return 'IMG'
   }
 
-  /** 打开嗅探面板：采集当前页媒体资源后弹出（内部全捕获，不会 reject） */
+  /** 打开嗅探面板：采集当前页媒体资源后经全局半模态弹出（内部全捕获，不会 reject） */
   async open(): Promise<void> {
     try {
       await this.collect()
     } catch (e) {
       // 采集失败也弹出（至少展示网络日志来源的条目）
     }
-    this.showPanel = true
+    globalSheetVM.open(SHEET_ID_SNIFF_PANEL)
   }
 
   /** 采集当前标签页媒体资源：网络日志 + 页面 JS 扫描合并去重 */

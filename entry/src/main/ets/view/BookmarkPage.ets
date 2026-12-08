@@ -12,7 +12,7 @@ import { ResourceUtils } from '../common/utils/app/ResourceUtil';
 import { systemShare } from '@kit.ShareKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
-import { BookmarkEditor } from '../components/browser/BookmarkEditor';
+import { globalSheetVM, GlobalSheetOptions, SHEET_ID_BOOKMARK_EDITOR } from '../common/utils/ui/GlobalSheet';
 import { shortcutVM } from '../viewmodel/ShortcutViewModel';
 import { faviconCache, FaviconCache } from '../viewmodel/FaviconCache';
 
@@ -170,8 +170,6 @@ struct BookmarkPage {
   @Local selectedKeys: string[] = []
   /** 编辑栏「更多」菜单可见性 */
   @Local showMoreMenu: boolean = false
-  /** 书签页自建编辑器 sheet（添加书签 / 编辑书签 / 编辑文件夹复用） */
-  @Local showEditorSheet: boolean = false
   /** 编辑模式统一行列表（文件夹 + 书签，供拖拽排序） */
   @Local editRows: EditRowInfo[] = []
   /** 编辑态自绘拖拽：当前被拖行（null = 未拖拽）；ghost 跟手 Y（相对内容 Stack 顶部） */
@@ -668,10 +666,7 @@ struct BookmarkPage {
       this.exitSelectMode()
     }
     menuVM.prepareEditBookmark(b)
-    menuVM.onEditorClosed = (): void => {
-      this.showEditorSheet = false
-    }
-    this.showEditorSheet = true
+    this.openEditorSheet()
   }
 
   private openFolderEdit(path: string): void {
@@ -679,28 +674,24 @@ struct BookmarkPage {
       this.exitSelectMode()
     }
     menuVM.prepareEditFolder(path)
-    menuVM.onEditorClosed = (): void => {
-      this.showEditorSheet = false
-    }
-    this.showEditorSheet = true
+    this.openEditorSheet()
   }
 
   /** 右上角添加书签：半模态编辑器（默认落在当前层级） */
   private openAddEditor(): void {
     menuVM.prepareNewBookmark(this.currentFolder)
-    menuVM.onEditorClosed = (): void => {
-      this.showEditorSheet = false
-    }
-    this.showEditorSheet = true
+    this.openEditorSheet()
   }
 
   /** 右上角新建文件夹：半模态编辑器（默认落在当前层级） */
   private openAddFolderEditor(): void {
     menuVM.prepareNewFolder(this.currentFolder)
-    menuVM.onEditorClosed = (): void => {
-      this.showEditorSheet = false
-    }
-    this.showEditorSheet = true
+    this.openEditorSheet()
+  }
+
+  /** 打开书签编辑器：全局半模态（居中风格） */
+  private openEditorSheet(): void {
+    globalSheetVM.open(SHEET_ID_BOOKMARK_EDITOR, new GlobalSheetOptions(560, SheetType.CENTER))
   }
 
   private folderCtxMenu(path: string): ContextMenuItem[] {
@@ -1189,12 +1180,6 @@ struct BookmarkPage {
     })
   }
 
-  /** 书签页自建编辑器 sheet（与浏览器菜单同款半模态） */
-  @Builder
-  editorSheetBuilder() {
-    BookmarkEditor()
-  }
-
   build() {
     NaviContainer({
       title: this.pageTitle(),
@@ -1215,16 +1200,6 @@ struct BookmarkPage {
           return true
         }
         return false
-      }
-    })
-    .bindSheet(this.showEditorSheet, this.editorSheetBuilder(), {
-      preferType: SheetType.CENTER,
-      height: 560,
-      dragBar: true,
-      showClose: false,
-      backgroundColor: $r('sys.color.comp_background_primary'),
-      onDisappear: (): void => {
-        this.showEditorSheet = false
       }
     })
   }
