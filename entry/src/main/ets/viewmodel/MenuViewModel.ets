@@ -1559,6 +1559,10 @@ export class MenuViewModel {
         // 游戏模式：完全沉浸全屏（隐藏系统栏与应用栏），返回两次退出
         browserVM.enterGameMode()
         return true
+      case 'fullscreen':
+        // 全屏：同游戏模式沉浸全屏，返回一次即退出
+        browserVM.enterGameMode(true)
+        return true
       case 'report_site':
         // 举报网站：复制当前网址并打开腾讯网址安全中心举报页
         this.reportCurrentSite()

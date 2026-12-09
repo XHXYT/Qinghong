@@ -82,6 +82,8 @@ export class BrowserViewModel {
   @Trace readerArticle: ReaderArticle = new ReaderArticle()
   /** 游戏模式：完全沉浸全屏（系统栏与应用栏全隐藏），返回两次退出 */
   @Trace gameMode: boolean = false
+  /** 沉浸全屏来源为菜单「全屏」：返回一次即退出（游戏模式仍需两次） */
+  private gameModeSingleBack: boolean = false
   /** 游戏模式：上次按返回键时间戳（2 秒内再按退出） */
   private lastGameBackAt: number = 0
   /** 缩放百分比浮层当前值（-1 隐藏；双指捏合与键盘缩放共用） */
@@ -171,9 +173,15 @@ export class BrowserViewModel {
     this.showZoomOverlay(next, true)
   }
 
-  /** 进入游戏模式：隐藏系统状态栏/导航栏，应用内所有栏随 gameMode 一并隐藏 */
-  enterGameMode(): void {
+  /** 进入游戏模式：隐藏系统状态栏/导航栏，应用内所有栏随 gameMode 一并隐藏；
+   * singleBack=true（菜单「全屏」）返回一次退出，游戏模式（false）两次退出 */
+  enterGameMode(singleBack: boolean = false): void {
     this.gameMode = true
+    this.gameModeSingleBack = singleBack
+    // 进入提示告知退出方式：全屏按一次返回，游戏模式 2 秒内连按两次
+    toastUtil.showToast({
+      message: singleBack ? $r('app.string.fullscreen_enter_hint') : $r('app.string.game_mode_enter_hint')
+    })
     try {
       _QhState.window.setWindowSystemBarEnable([])
         .catch((): void => {
@@ -187,6 +195,7 @@ export class BrowserViewModel {
   /** 退出游戏模式：恢复系统状态栏/导航栏 */
   exitGameMode(): void {
     this.gameMode = false
+    this.gameModeSingleBack = false
     this.lastGameBackAt = 0
     try {
       _QhState.window.setWindowSystemBarEnable(['status', 'navigation'])
@@ -198,8 +207,12 @@ export class BrowserViewModel {
     }
   }
 
-  /** 游戏模式返回键分发：2 秒内连按两次退出；首次返回 false（由调用方提示「再按一次」） */
+  /** 游戏模式返回键分发：全屏来源一次退出；游戏模式 2 秒内连按两次退出，首次返回 false（由调用方提示「再按一次」） */
   handleGameModeBack(): boolean {
+    if (this.gameModeSingleBack) {
+      this.exitGameMode()
+      return true
+    }
     const now: number = Date.now()
     if (now - this.lastGameBackAt < 2000) {
       this.exitGameMode()

@@ -1925,6 +1925,14 @@
       "value": "再按一次退出游戏模式"
     },
     {
+      "name": "fullscreen_enter_hint",
+      "value": "已进入全屏，按返回键退出"
+    },
+    {
+      "name": "game_mode_enter_hint",
+      "value": "已进入游戏模式，2秒内连按两次返回退出"
+    },
+    {
       "name": "ai",
       "value": "AI"
     },

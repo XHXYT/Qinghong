@@ -1925,6 +1925,14 @@
       "value": "Press back again to exit game mode"
     },
     {
+      "name": "fullscreen_enter_hint",
+      "value": "Fullscreen is on. Press back to exit"
+    },
+    {
+      "name": "game_mode_enter_hint",
+      "value": "Game mode is on. Press back twice within 2s to exit"
+    },
+    {
       "name": "ai",
       "value": "AI"
     },
