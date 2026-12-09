@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.ya.qinghong",
     "vendor": "example",
-    "versionCode": 1000200,
-    "versionName": "1.0.2",
+    "versionCode": 1000300,
+    "versionName": "1.0.3",
     "buildVersion": "1",
     "icon": "$media:layered_image",
     "label": "$string:app_name"
