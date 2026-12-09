@@ -38,6 +38,20 @@ export class ExtManifestModel {
   hostPermissions: string[] = []
   /** 图标声明：尺寸字符串（"16"/"48"/"128"）→ 相对路径 */
   icons: Record<string, string> = {}
+  /** file_handlers：文件打开处理器（应用接管系统文件时路由用） */
+  fileHandlers: ExtFileHandler[] = []
+}
+
+/** manifest file_handlers 清洗后模型 */
+export class ExtFileHandler {
+  /** 处理页相对路径（如 views/app.html） */
+  action: string = ''
+  name: string = ''
+  /** 声明原样：MIME → 扩展名列表（带点） */
+  accept: Record<string, string[]> = {}
+  launchType: string = ''
+  /** 展平小写扩展名集合（不带点），路由匹配用 */
+  extensions: string[] = []
 }
 
 /** ---- JSON.parse 一次转型的 raw 模型 ---- */
@@ -79,6 +93,13 @@ export class ExtOptionsUiRaw {
   page: string = ''
 }
 
+export class ExtFileHandlerRaw {
+  action: string = ''
+  name: string = ''
+  accept: Record<string, string[]> = {}
+  launch_type: string = ''
+}
+
 export class ExtManifestRaw {
   manifest_version: number = 0
   name: string = ''
@@ -95,6 +116,7 @@ export class ExtManifestRaw {
   permissions: string[] = []
   host_permissions: string[] = []
   icons: Record<string, string> = {}
+  file_handlers: ExtFileHandlerRaw[] = []
 }
 
 /** i18n 消息（清洗后） */
@@ -209,6 +231,36 @@ export class ExtensionEngine {
         const p: Object | undefined = raw.icons[sk]
         if (typeof p === 'string' && p !== '') {
           model.icons[sk] = p
+        }
+      }
+    }
+    if (raw.file_handlers instanceof Array) {
+      for (const fh of raw.file_handlers) {
+        if (fh === null || typeof fh !== 'object') {
+          continue
+        }
+        const handler: ExtFileHandler = new ExtFileHandler()
+        handler.action = typeof fh.action === 'string' ? fh.action : ''
+        handler.name = typeof fh.name === 'string' ? fh.name : ''
+        handler.launchType = typeof fh.launch_type === 'string' ? fh.launch_type : ''
+        if (fh.accept !== undefined && fh.accept !== null && typeof fh.accept === 'object') {
+          const mimeKeys: string[] = Object.keys(fh.accept)
+          for (const mk of mimeKeys) {
+            const list: string[] = ExtensionEngine.stringArray(fh.accept[mk])
+            handler.accept[mk] = list
+            for (const e of list) {
+              let clean: string = e.toLowerCase()
+              if (clean.startsWith('.')) {
+                clean = clean.substring(1)
+              }
+              if (clean !== '' && handler.extensions.indexOf(clean) < 0) {
+                handler.extensions.push(clean)
+              }
+            }
+          }
+        }
+        if (handler.action !== '' && handler.extensions.length > 0) {
+          model.fileHandlers.push(handler)
         }
       }
     }

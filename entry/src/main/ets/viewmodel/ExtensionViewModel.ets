@@ -4,10 +4,10 @@ import { fileIo } from '@kit.CoreFileKit';
 import { zlib } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
 import { webview } from '@kit.ArkWeb';
-import { _QhState } from '../entryability/AppState';
+import { _QhState, QhState } from '../entryability/AppState';
 import { createLogger } from '../common/utils/app/Logger';
 import { toastUtil } from '../common/utils/ui/ToastUtils';
-import { ExtensionEngine, ExtManifestModel, ExtContentScript, CrxTarget, ExtLocaleMessage } from '../common/utils/extension/ExtensionEngine';
+import { ExtensionEngine, ExtManifestModel, ExtContentScript, CrxTarget, ExtLocaleMessage, ExtFileHandler } from '../common/utils/extension/ExtensionEngine';
 import { ExtensionResources, EXT_RES_HOST, EXT_SCHEME_PREFIX } from '../common/utils/extension/ExtensionResources';
 import { ChromeShim, ExtStorageGetRaw, ExtStorageSetRaw, ExtStorageRemoveRaw, ExtStorageClearRaw,
   ExtSendMsgRaw, ExtRespondRaw, ExtSendMsgBgRaw, ExtTabQueryRaw, ExtTabSendMsgRaw, ExtTabCreateRaw,
@@ -19,6 +19,7 @@ import { ExtensionDao } from '../common/utils/storage/database/impl/ExtensionDao
 import { ExtensionValueDao } from '../common/utils/storage/database/impl/ExtensionValueDao';
 import ExtensionInfo from '../common/entity/ExtensionInfo';
 import { appSettings } from '../common/entity/SettingsModel';
+import { globalSheetVM, SHEET_ID_EXT_POPUP, GlobalSheetOptions } from '../common/utils/ui/GlobalSheet';
 import { TabInfo, tabsVM } from './TabsViewModel';
 
 const logger = createLogger('ExtensionVM')
@@ -116,11 +117,14 @@ export class ExtensionViewModel {
   /** popup 面板自适应背景色（探测自页面实际背景；'' = 未探测，用系统默认） */
   @Trace popupBg: string = ''
 
-  /** popup 开关同步回调：Index 以 @Local 布尔驱动 bindSheet isShow（文档标准模式） */
-  onPopupVisibilityChanged: ((open: boolean) => void) | null = null
-
-  /** popup 面板宿主控制器 */
+  /** 扩展 popup 面板宿主控制器 */
   private popupHost: webview.WebviewController | null = null
+
+  /** 扩展列表是否已完成装载（外部文件启动冷启动竞态用） */
+  private loaded: boolean = false
+
+  /** 文件启动 token 会话内自增序号 */
+  private launchSeq: number = 0
 
   /** popup 注入代码缓存：extId → 代码 */
   private popupCodeCache: Map<string, string> = new Map()
@@ -178,9 +182,18 @@ export class ExtensionViewModel {
   /** 启动时装载全部扩展 */
   async loadAll(): Promise<void> {
     try {
+      // 首次装载前清空上次会话的文件启动缓存目录（<filesDir>/launch/<token>/<文件名>）
+      if (!this.loaded) {
+        const launchDir: string = `${_QhState.Context.filesDir}/launch`
+        if (fileIo.accessSync(launchDir)) {
+          ExtensionViewModel.removeDirQuiet(launchDir)
+        }
+      }
       this.extensions = await this.getDB().queryAll()
+      this.loaded = true
     } catch (e) {
       logger.error(`loadAll: ${e}`)
+      this.loaded = true
     }
   }
 
@@ -1686,31 +1699,158 @@ export class ExtensionViewModel {
     }
     this.popupExt = ext
     this.popupBg = ''
-    if (this.onPopupVisibilityChanged !== null) {
-      this.onPopupVisibilityChanged(true)
-    }
+    globalSheetVM.open(SHEET_ID_EXT_POPUP, new GlobalSheetOptions('62%', SheetType.CENTER, false, true,
+      (): void => {
+        this.closePopup()
+      }))
   }
 
-  /** 关闭 popup 面板 */
+  /** 关闭 popup 面板（含内容卸载与 Port 通道断开） */
   closePopup(): void {
+    const wasOpen: boolean = this.popupExt !== null
     // 先断开 popup 侧 Port 通道（对端 bg 触发 onDisconnect），再卸载宿主
     this.teardownPortsOf(this.popupHost)
     this.popupExt = null
     this.popupBg = ''
     this.popupHost = null
-    if (this.onPopupVisibilityChanged !== null) {
-      this.onPopupVisibilityChanged(false)
+    if (wasOpen) {
+      globalSheetVM.close()
     }
   }
 
   /**
    * 请求收起 popup 半模态：仅切 isShow，不卸载内容；
-   * 内容卸载由 bindSheet onDisappear → closePopup 在收起动画结束后完成。
+   * 内容卸载由 globalSheet onDisappear → onClosed → closePopup 在收起动画结束后完成。
    * sheet 打开期间卸载其 builder 内容（popupExt=null）会把 sheet 卡在打开态（真机实证）。
    */
   requestPopupDismiss(): void {
-    if (this.onPopupVisibilityChanged !== null) {
-      this.onPopupVisibilityChanged(false)
+    if (this.popupExt === null) {
+      return
+    }
+    globalSheetVM.close()
+  }
+
+  /** 同步 popup 面板探测背景色（ExtPopupView 调用；联动 sheet 背景自适应） */
+  setPopupBg(hex: string): void {
+    this.popupBg = hex
+    globalSheetVM.setBackgroundColor(hex)
+  }
+
+  // ==================== 外部文件启动（file_handlers） ====================
+
+  /**
+   * 外部文件 → 扩展 file_handlers 路由：
+   * 按扩展名匹配已启用扩展声明的 file_handlers，命中则复制文件到 launch 目录，
+   * 并以 ?qhLaunch=<token>&qhFile=<文件名> 参数打开处理页（chooseEntry/onLaunched 垫片接管）
+   */
+  async openFileWithHandler(uri: string): Promise<boolean> {
+    try {
+      // 冷启动竞态：loadAll 未完成时等待（最多 8 秒）
+      const deadline: number = Date.now() + 8000
+      while (!this.loaded && Date.now() < deadline) {
+        await new Promise<void>((resolve: () => void): void => {
+          setTimeout(resolve, 200)
+        })
+      }
+      const fileName: string = ExtensionViewModel.fileNameOfUri(uri)
+      const dot: number = fileName.lastIndexOf('.')
+      if (dot <= 0 || dot === fileName.length - 1) {
+        return false
+      }
+      const suffix: string = fileName.substring(dot + 1).toLowerCase()
+      logger.info(`openFileWithHandler: ${fileName} (.${suffix})`)
+      for (const ext of this.extensions) {
+        if (!ext.enabled) {
+          continue
+        }
+        const model: ExtManifestModel | null = this.manifestOf(ext)
+        if (model === null) {
+          continue
+        }
+        for (const handler of model.fileHandlers) {
+          if (handler.extensions.indexOf(suffix) < 0) {
+            continue
+          }
+          return await this.launchFileInHandler(uri, fileName, ext, handler)
+        }
+      }
+      logger.warn(`openFileWithHandler: 无扩展处理 .${suffix}`)
+      return false
+    } catch (e) {
+      logger.warn(`openFileWithHandler: ${e}`)
+      return false
+    }
+  }
+
+  /** uri → 文件名（去 query、取末段、decodeURIComponent） */
+  private static fileNameOfUri(uri: string): string {
+    let name: string = uri
+    const q: number = name.indexOf('?')
+    if (q >= 0) {
+      name = name.substring(0, q)
+    }
+    const slash: number = name.lastIndexOf('/')
+    if (slash >= 0) {
+      name = name.substring(slash + 1)
+    }
+    try {
+      name = decodeURIComponent(name)
+    } catch (e) {
+      /* 非法转义保留原样 */
+    }
+    // 文件系统非法字符清洗（保留扩展名）
+    return name.replace(/[\\/:*?"<>|]/g, '_')
+  }
+
+  /** 复制外部文件到 launch 目录并打开扩展处理页标签 */
+  private async launchFileInHandler(uri: string, fileName: string, ext: ExtensionInfo,
+    handler: ExtFileHandler): Promise<boolean> {
+    const src: fileIo.File = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY)
+    try {
+      const stat: fileIo.Stat = fileIo.statSync(src.fd)
+      if (stat.size <= 0 || stat.size > 50 * 1024 * 1024) {
+        logger.warn(`launchFileInHandler: 文件大小越界 ${stat.size}`)
+        return false
+      }
+      const token: string = `${++this.launchSeq}`
+      logger.info(`launchFile: 打开源文件 fd=${src.fd} size=${stat.size}`)
+      const launchDir: string = `${_QhState.Context.filesDir}/launch`
+      const tokenDir: string = `${launchDir}/${token}`
+      if (!fileIo.accessSync(launchDir)) {
+        fileIo.mkdirSync(launchDir, true)
+      }
+      if (!fileIo.accessSync(tokenDir)) {
+        fileIo.mkdirSync(tokenDir, true)
+      }
+      const buf: ArrayBuffer = new ArrayBuffer(stat.size)
+      fileIo.readSync(src.fd, buf)
+      const dst: fileIo.File = fileIo.openSync(`${tokenDir}/${fileName}`,
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
+      try {
+        fileIo.writeSync(dst.fd, buf)
+      } finally {
+        fileIo.closeSync(dst)
+      }
+      const pagePath: string = handler.action.replace(/^\/+/, '')
+      const url: string = `${ExtensionResources.extUrl(ext.extId, pagePath)}?qhLaunch=${token}&qhFile=${encodeURIComponent(fileName)}`
+      logger.info(`launchFile: ${fileName} → ${ext.extId}/${pagePath}`)
+      // 等标签会话恢复完成（冷启动竞态：restoreSession 整体覆盖 tabs，中途 newTab 会被抹掉）
+      const readyDeadline: number = Date.now() + 15000
+      while (!QhState.tabsReady && Date.now() < readyDeadline) {
+        await new Promise<void>((resolve: () => void): void => {
+          setTimeout(resolve, 200)
+        })
+      }
+      if (QhState.externalUrlHandler !== null) {
+        // file_handlers 启动页必须非无痕：真实 Chrome 不会以无痕窗口拉起文件关联 app，
+        // Office 扩展检测到无痕会直接抛 file_opened_in_incognito_mode 错误
+        QhState.externalUrlHandler(url, false)
+      } else {
+        QhState.pendingOpenUrl = url
+      }
+      return true
+    } finally {
+      fileIo.closeSync(src)
     }
   }
 
@@ -1750,7 +1890,8 @@ export class ExtensionViewModel {
       const messagesJson: string = ExtensionEngine.messagesJson(messages)
       const sandbox: string = ChromeShim.buildHostSandbox(ext.extId, ext.manifest, ext.name,
         ext.description, messagesJson, locale, [], 'popup')
-      code = ChromeShim.buildCoreJs() + sandbox
+      // 文件启动垫片：URL 带 qhLaunch 参数的扩展页（file_handlers 处理页）接管 chrome.app/fileSystem
+      code = ChromeShim.buildCoreJs() + sandbox + ChromeShim.buildLaunchShimJs()
     }
     this.popupCodeCache.set(ext.extId, code)
     return code

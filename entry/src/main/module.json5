@@ -114,6 +114,46 @@
                 "scheme": "https"
               }
             ]
+          },
+          {
+            "actions": [
+              "ohos.want.action.viewData"
+            ],
+            "uris": [
+              {
+                "scheme": "file",
+                "type": "com.ya.qinghong.crx",
+                "linkFeature": "FileOpen"
+              }
+            ]
+          },
+          {
+            "actions": [
+              "ohos.want.action.viewData"
+            ],
+            "uris": [
+              { "scheme": "file", "type": "com.microsoft.word.doc", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "com.microsoft.word.dot", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "org.openxmlformats.wordprocessingml.document", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "org.openxmlformats.wordprocessingml.template", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "org.openxmlformats.wordprocessingml.document.macroenabled", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "org.openxmlformats.wordprocessingml.template.macroenabled", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "com.microsoft.excel.xls", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "com.microsoft.excel.xlt", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "org.openxmlformats.spreadsheetml.sheet", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "org.openxmlformats.spreadsheetml.template", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "org.openxmlformats.spreadsheetml.sheet.macroenabled", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "org.openxmlformats.spreadsheetml.template.macroenabled", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "com.microsoft.powerpoint.ppt", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "com.microsoft.powerpoint.pot", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "com.microsoft.powerpoint.pps", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "org.openxmlformats.presentationml.presentation", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "org.openxmlformats.presentationml.template", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "org.openxmlformats.presentationml.slideshow", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "org.openxmlformats.presentationml.presentation.macroenabled", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "org.openxmlformats.presentationml.template.macroenabled", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "general.comma-separated-values-text", "linkFeature": "FileOpen" }
+            ]
           }
         ]
       }

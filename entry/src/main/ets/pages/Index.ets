@@ -42,7 +42,7 @@ import { ExtPopupView } from '../components/extension/ExtPopupView';
 import { extensionVM } from '../viewmodel/ExtensionViewModel';
 import { DevToolsDock } from '../components/browser/DevToolsDock';
 import { devtoolsVM } from '../common/utils/DevTools';
-import { globalSheetVM, SHEET_ID_BOOKMARK_EDITOR, SHEET_ID_SNIFF_PANEL } from '../common/utils/ui/GlobalSheet';
+import { globalSheetVM, SHEET_ID_BOOKMARK_EDITOR, SHEET_ID_SNIFF_PANEL, SHEET_ID_EXT_POPUP } from '../common/utils/ui/GlobalSheet';
 import { BookmarkEditor } from '../components/browser/BookmarkEditor';
 import { ResourceSniffPanel } from '../components/browser/ResourceSniffPanel';
 
@@ -58,13 +58,19 @@ function GlobalSniffPanelSheet() {
   ResourceSniffPanel()
 }
 
+/** 全局半模态内容：扩展 popup 面板（虚拟域 popup 文档） */
+@Builder
+function GlobalExtPopupSheet() {
+  if (extensionVM.popupExt !== null) {
+    ExtPopupView({ ext: extensionVM.popupExt })
+  }
+}
+
 @Entry
 @ComponentV2
 struct Index {
 
-  /** 扩展 popup 半模态开关：bindSheet isShow 需本地 @Local 布尔驱动（VM 回调同步），表达式参数对已打开 sheet 的关闭不可靠 */
-  @Local popupSheetVisible: boolean = false
-  /** 全局半模态开关：同上本地 @Local 驱动（内容经 globalSheetVM 注册/打开） */
+  /** 全局半模态开关：bindSheet isShow 需本地 @Local 布尔驱动（VM 回调同步），表达式参数对已打开 sheet 的关闭不可靠 */
   @Local globalSheetVisible: boolean = false
   /** DevTools 分屏容器尺寸（拖拽换算占比用） */
   @Local splitW: number = 0
@@ -73,13 +79,10 @@ struct Index {
   @Local dragStartRatio: number = 0.5
 
   aboutToAppear(): void {
-    // 扩展 popup 开关回调 → 驱动 bindSheet isShow
-    extensionVM.onPopupVisibilityChanged = (open: boolean): void => {
-      this.popupSheetVisible = open
-    }
     // 全局半模态：注册内容 + 开关回调（驱动根节点 bindSheet isShow）
     globalSheetVM.register(SHEET_ID_BOOKMARK_EDITOR, wrapBuilder(GlobalBookmarkEditorSheet))
     globalSheetVM.register(SHEET_ID_SNIFF_PANEL, wrapBuilder(GlobalSniffPanelSheet))
+    globalSheetVM.register(SHEET_ID_EXT_POPUP, wrapBuilder(GlobalExtPopupSheet))
     globalSheetVM.onVisibilityChanged = (open: boolean): void => {
       this.globalSheetVisible = open
     }
@@ -115,9 +118,9 @@ struct Index {
    * 注册外部链接处理器：应用运行中（热启动 onNewWant）被系统以浏览器身份拉起时打开新标签
    */
   private registerExternalUrlHandler(): void {
-    QhState.externalUrlHandler = (url: string): void => {
+    QhState.externalUrlHandler = (url: string, incognito?: boolean): void => {
       console.info(`[Index] 外部链接处理器开新标签: ${url}`)
-      tabsVM.newTab(url)
+      tabsVM.newTab(url, incognito === undefined ? null : incognito)
     }
   }
 
@@ -216,6 +219,8 @@ struct Index {
     } catch (e) {
       console.error(`[Index] 会话恢复失败: ${e}`)
     }
+    // 标签会话就绪：外部文件启动等异步建标签链路此后可安全 newTab
+    QhState.tabsReady = true
     // 冷启动：消费外部拉起（默认浏览器协议）的链接；
     // 恢复/全新启动后活动标签为空白主页时直接导航（keep 模式免留多余空标签），否则开新标签
     if (QhState.pendingOpenUrl) {
@@ -646,14 +651,6 @@ struct Index {
     }
   }
 
-  /** 扩展 popup 半模态内容（bindSheet 承载） */
-  @Builder
-  extPopupBuilder() {
-    if (extensionVM.popupExt !== null) {
-      ExtPopupView({ ext: extensionVM.popupExt })
-    }
-  }
-
   /** 全局半模态内容（当前注册内容动态渲染） */
   @Builder
   globalSheetBuilder() {
@@ -972,26 +969,15 @@ struct Index {
       .backgroundColor($r('app.color.background_color_accent'))
       // 主页整窗快照目标（标签管理卡片：背景层与内容一次截全）
       .id('mainRoot')
-      // 扩展 popup：居中半模态（SheetType.CENTER），内容为虚拟域 popup 文档
-      .bindSheet(this.popupSheetVisible, this.extPopupBuilder(), {
-        preferType: SheetType.CENTER,
-        width: '100%',
-        height: '62%',
-        dragBar: false,
-        showClose: true,
-        // 背景自适应各扩展 popup 实际页色（ExtPopupView 探测；未探测用系统默认）
-        backgroundColor: extensionVM.popupBg !== '' ? extensionVM.popupBg : $r('sys.color.comp_background_primary'),
-        onDisappear: (): void => {
-          extensionVM.closePopup()
-        }
-      })
       // 全局半模态：唯一宿主（挂根节点永不卸载），任意页面经 globalSheetVM.open() 弹出
+      // 注意：同一节点只允许链一个 bindSheet——双绑定时第二个绑定重应用会立即关闭
       .bindSheet(this.globalSheetVisible, this.globalSheetBuilder(), {
         height: globalSheetVM.height,
+        width: globalSheetVM.width,
         preferType: globalSheetVM.preferType,
         dragBar: globalSheetVM.dragBar,
         showClose: globalSheetVM.showClose,
-        backgroundColor: $r('sys.color.comp_background_primary'),
+        backgroundColor: globalSheetVM.backgroundColor,
         onDisappear: (): void => {
           globalSheetVM.onSheetDisappeared()
         }

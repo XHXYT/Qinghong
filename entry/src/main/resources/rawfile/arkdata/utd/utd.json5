@@ -1,0 +1,18 @@
+{
+  "UniformDataTypeDeclarations": [
+    {
+      "TypeId": "com.ya.qinghong.crx",
+      "BelongingToTypes": [
+        "general.file"
+      ],
+      "FilenameExtensions": [
+        ".crx"
+      ],
+      "MIMETypes": [
+        "application/x-chrome-extension"
+      ],
+      "Description": "Chrome 扩展安装包",
+      "ReferenceURL": ""
+    }
+  ]
+}

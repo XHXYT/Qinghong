@@ -149,7 +149,7 @@ export struct ExtPopupView {
           if (hex !== this.defaultProbeHex()) {
             this.bgResolved = true
           }
-          extensionVM.popupBg = hex
+          extensionVM.setPopupBg(hex)
           logger.info(`popup 面板背景=${hex}`)
         })
         .catch((): void => {

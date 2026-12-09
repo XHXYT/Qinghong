@@ -61,6 +61,8 @@ export default class EntryAbility extends UIAbility {
     // 进入 restoreSession；届时再捕获会把 URL 交给处理器在恢复中途建标签，
     // 随后 restoreSession 的 this.tabs = restored 会把该标签整体抹掉（外链丢失）
     this.captureExternalUrl(want)
+    this.captureExternalCrx(want)
+    this.captureExternalDoc(want)
     // 扩展自定义协议注册：必须在 Web 引擎初始化前（首个 Web 组件创建前）执行
     try {
       webview.WebviewController.customizeSchemes([{
@@ -98,6 +100,57 @@ export default class EntryAbility extends UIAbility {
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     // 热启动：直接交给已注册的处理器打开
     this.captureExternalUrl(want)
+    this.captureExternalCrx(want)
+    this.captureExternalDoc(want)
+  }
+
+  /** Office 文档扩展名（file_handlers 路由；与 module.json5 skills UTD 对应） */
+  private static readonly DOC_SUFFIXES: string[] = [
+    'doc', 'docx', 'docm', 'dot', 'dotx', 'dotm',
+    'xls', 'xlsx', 'xlsm', 'xlt', 'xltx', 'xltm',
+    'ppt', 'pptx', 'pptm', 'pot', 'potx', 'potm', 'pps', 'ppsx',
+    'csv'
+  ]
+
+  /**
+   * 捕获外部以「打开方式」拉起本应用时传入的 Office 文档
+   * （按扩展名路由到声明了 file_handlers 的已启用扩展处理页；无扩展处理时静默忽略）
+   */
+  private captureExternalDoc(want: Want): void {
+    const uri: string = want.uri ?? ''
+    const dot: number = uri.lastIndexOf('.')
+    if (dot < 0) {
+      return
+    }
+    const suffix: string = uri.substring(dot + 1).toLowerCase()
+    if (EntryAbility.DOC_SUFFIXES.indexOf(suffix) < 0) {
+      return
+    }
+    logger.info('WantUri', `外部打开文档: ${uri}`)
+    extensionVM.openFileWithHandler(uri).then((ok: boolean): void => {
+      if (!ok) {
+        logger.warn('WantUri', `无扩展处理该文档: ${suffix}`)
+      }
+    })
+  }
+
+  /**
+   * 捕获外部以「打开方式」拉起本应用时传入的 .crx 扩展安装包
+   * （文件管理器等通过 want.uri 授予临时读权限；复用本地导入安装链路）
+   */
+  private captureExternalCrx(want: Want): void {
+    const uri: string = want.uri ?? ''
+    if (!uri.toLowerCase().endsWith('.crx')) {
+      return
+    }
+    logger.info('WantUri', `外部打开 CRX: ${uri}`)
+    extensionVM.importFromUri(uri).then((ok: boolean): void => {
+      if (ok) {
+        toastUtil.showToast({ message: $r('app.string.ext_imported') })
+      } else {
+        toastUtil.showToast({ message: $r('app.string.ext_import_failed') })
+      }
+    })
   }
 
   /**

@@ -1002,6 +1002,44 @@ window.importScripts = window.importScripts || function() {
     } catch (e) { console.warn('[qh ext] importScripts failed: ' + u, e); }
   }
 };`
+    /* tabs.get/getCurrent：扩展页标签（Office app.html 等）经 extTabQuery 原生路由取真实标签
+       （Office mainApp ab() 回退 tabs.getCurrent 取 tab id、mb() tabs.get 取 incognito，
+       返回 undefined 会导致 "Requesting current tab id timed out" 30s 超时白屏）；
+       bg 宿主保持 Chrome 语义（bg 页不属于任何标签）返回 undefined */
+    const tabsGetJs: string = pageKind === 'background'
+      ? `get: function(tabId, cb) { if (typeof cb === 'function') { cb(undefined); } return Promise.resolve(undefined); },`
+      : `get: function(tabId, cb) {
+  var p = new Promise(function(res) {
+    var id = CORE.reg(function(err, tabs) {
+      var list = Array.isArray(tabs) ? tabs : [];
+      var hit = null;
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] && Number(list[i].id) === Number(tabId)) { hit = list[i]; break; }
+      }
+      res(hit);
+    });
+    CORE.natCall('extTabQuery', { extId: EXTID, cbId: id, queryJson: '{}' });
+  });
+  if (typeof cb === 'function') { p.then(function(t) { try { cb(t); } catch (e) {} }); }
+  return p;
+},`
+    const tabsGetCurrentJs: string = pageKind === 'background'
+      ? `getCurrent: function(cb) { if (typeof cb === 'function') { cb(undefined); } return Promise.resolve(undefined); },`
+      : `getCurrent: function(cb) {
+  var p = new Promise(function(res) {
+    var id = CORE.reg(function(err, tabs) {
+      var list = Array.isArray(tabs) ? tabs : [];
+      var hit = null;
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] && list[i].active === true) { hit = list[i]; break; }
+      }
+      res(hit);
+    });
+    CORE.natCall('extTabQuery', { extId: EXTID, cbId: id, queryJson: '{"active":true}' });
+  });
+  if (typeof cb === 'function') { p.then(function(t) { try { cb(t); } catch (e) {} }); }
+  return p;
+},`
     return `(function(){
 try{
 var EXTID = ${JSON.stringify(extId)};
@@ -1341,12 +1379,28 @@ var chromeApi = {
       if (typeof cb === 'function') { p.then(function(t) { try { cb(t); } catch (e) {} }); }
       return p;
     },
-    get: function(tabId, cb) { if (typeof cb === 'function') { cb(undefined); } return Promise.resolve(undefined); },
-    getCurrent: function(cb) { if (typeof cb === 'function') { cb(undefined); } return Promise.resolve(undefined); },
+    ${tabsGetJs}
+    ${tabsGetCurrentJs}
     onCreated: qhTabEvent('created'),
     onUpdated: qhTabEvent('updated'),
     onActivated: qhTabEvent('activated'),
     onRemoved: qhTabEvent('removed')
+  },
+  /* mimeHandlerPrivate.getStreamInfo：Chrome 语义为"仅在 mime handler 视图上下文可用"，
+     失败必须设置 chrome.runtime.lastError 再回调 —— Office mainApp Db() 为
+     lastError ? reject : resolve(arg)，不设 lastError 会以 undefined resolve →
+     ab() 成功分支对 undefined 取 tabId 抛 TypeError → 30s 超时白屏（真机实证）。
+     reject 后 Db→ab 走 tabs.getCurrent 回退、xb→rd 走 p()→hd() launchQueue 链路。
+     lastError 异步清除避免污染后续无关 API 回调 */
+  mimeHandlerPrivate: {
+    getStreamInfo: function(cb) {
+      try { runtimeApi.setLastError({ message: 'Not in mime handler context' }); } catch (e) {}
+      if (typeof cb === 'function') { try { cb(undefined); } catch (e) {} }
+      setTimeout(function() {
+        try { runtimeApi.setLastError(null); } catch (e) {}
+      }, 0);
+      return Promise.resolve(undefined);
+    }
   },
   alarms: {
     create: function(name, info) {
@@ -1683,6 +1737,334 @@ if (QH_FILES.length === 0) {
   }
 }
 }catch(e){console.warn('[qh ext]',e)}
+})();
+`;
+  }
+
+  /**
+   * 文件启动垫片（file_handlers 外部文件 → 扩展处理页）：
+   * 页面 URL 携带 ?qhLaunch=<token>&qhFile=<文件名> 时激活，其余页面原样跳过。
+   * 实现 W3C Launch Handler API：window.launchQueue.setConsumer 回调
+   * { targetURL, files: [handle] }，handle.getFile() 经 __qh_launch__ 虚拟路径
+   * fetch 回源并缓存（Office mainApp hd() 消费，渲染期 Q.addFile 保留 handle 反复取内容）。
+   * 诊断日志用 console.warn（TabWeb onConsole 仅转发 Error/Warn 到 hilog）。
+   */
+  static buildLaunchShimJs(): string {
+    return `(function(){
+if (window.__qhLaunchShim) { return; }
+var proto = location.protocol;
+if (proto !== 'qinghong-extension:' && proto !== 'chrome-extension:') { return; }
+var tm = /qhLaunch=([0-9]+)/.exec(location.search);
+if (!tm) { return; }
+window.__qhLaunchShim = true;
+var fm = /qhFile=([^&]*)/.exec(location.search);
+var token = tm[1];
+var fileName = fm ? decodeURIComponent(fm[1]) : 'document';
+    var launchUrl = location.origin + '/__qh_launch__/' + token + '/' + encodeURIComponent(fileName);
+    console.warn('[qh launch] shim armed: ' + fileName);
+    console.warn('[qh launch] crossOriginIsolated=' + String(self.crossOriginIsolated) + ' SAB=' + (typeof SharedArrayBuffer));
+    /* Worker 包装：mainApp 的 Z.onerror 用 console.log(Event) 打成 [object Event] 无消息，
+       包装 Worker 以 console.warn 输出 error 事件的 message/filename/lineno（TabWeb 只转发 Warn/Error） */
+    var QHOrigWorker = self.Worker;
+    function QHWorker(url, opts) {
+      var w = new QHOrigWorker(url, opts);
+      console.warn('[qh worker] created: ' + url);
+      w.addEventListener('error', function(ev) {
+        console.warn('[qh worker err] ' + (ev && ev.message ? ev.message : '(no message)') +
+          ' @ ' + (ev && ev.filename ? ev.filename : '?') + ':' + (ev && typeof ev.lineno === 'number' ? ev.lineno : -1));
+      });
+      w.addEventListener('messageerror', function(ev) {
+        console.warn('[qh worker msgerr] ' + String(ev && ev.data));
+      });
+      /* 链路诊断：page→worker 消息类型（1=loadWasm 2=writeMEMFS 3=readMEMFS）与 worker→page 回传 */
+      var qhOrigPost = w.postMessage.bind(w);
+      w.postMessage = function(msg) {
+        console.warn('[qh worker] post type=' + (msg && msg.type) + ' app=' + (msg && msg.app ? msg.app : ''));
+        return qhOrigPost(msg);
+      };
+      w.addEventListener('message', function(ev) {
+        console.warn('[qh worker] recv type=' + (ev.data && ev.data.type) +
+          (ev.data && ev.data.error ? ' err=' + (ev.data.error.message ? ev.data.error.message : String(ev.data.error)) : ''));
+      });
+      /* word.js 诊断回传：__qhDiag 消息在 onmessage setter 层吞掉并打点，
+         不进 mainApp handleMessageFromWorker（其按 type/msgId 分发未知消息会抛错） */
+      try {
+        var qhOnMsgDesc = Object.getOwnPropertyDescriptor(QHOrigWorker.prototype, 'onmessage');
+        if (!qhOnMsgDesc || !qhOnMsgDesc.set) {
+          qhOnMsgDesc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(w), 'onmessage');
+        }
+        if (qhOnMsgDesc && qhOnMsgDesc.set) {
+          var qhUserOnMsg = null;
+          Object.defineProperty(w, 'onmessage', {
+            configurable: true,
+            get: function() { return qhUserOnMsg; },
+            set: function(fn) {
+              qhUserOnMsg = fn;
+              qhOnMsgDesc.set.call(w, function(ev) {
+                if (ev && ev.data && ev.data.__qhDiag) {
+                  console.warn('[qh word/page] ' + ev.data.m);
+                  return;
+                }
+                if (typeof qhUserOnMsg === 'function') { qhUserOnMsg(ev); }
+              });
+            }
+          });
+        } else {
+          console.warn('[qh worker] onmsg desc missing');
+        }
+      } catch (e) {
+        console.warn('[qh worker] onmsg hook fail ' + String(e));
+      }
+      return w;
+    }
+    QHWorker.prototype = QHOrigWorker.prototype;
+    self.Worker = QHWorker;
+    /* TEMPORARY 文件系统内存 shim：Office openOriginalFile_ → createPrivateFile_ 调
+       window.webkitRequestFileSystem(TEMPORARY)，ArkWeb 原生实现返回 SecurityError
+       （被 mainApp handleGenericFileError_ 误映射为 file_opened_in_incognito_mode 错误文案）。
+       以页内 Map 存文件字节，提供 FileEntry（file/createWriter/copyTo/remove/toURL）与
+       FileWriter（readyState/onwrite/truncate/write 事件序：writestart→write→writeend，DONE=2） */
+    var qhFsFiles = {};
+    var qhFsObj = null;
+    function qhNewWriter(fullPath) {
+      var w = {
+        readyState: 0, position: 0, length: 0, error: null,
+        onwritestart: null, onprogress: null, onwrite: null, onabort: null, onerror: null, onwriteend: null,
+        abort: function() {},
+        truncate: function(size) {
+          w.readyState = 1;
+          if (w.onwritestart) { try { w.onwritestart({ type: 'writestart' }); } catch (e) {} }
+          setTimeout(function() {
+            var cur = qhFsFiles[fullPath] || new ArrayBuffer(0);
+            qhFsFiles[fullPath] = cur.slice(0, Math.max(0, size));
+            w.length = qhFsFiles[fullPath].byteLength;
+            if (w.position > w.length) { w.position = w.length; }
+            w.readyState = 2;
+            if (w.onwrite) { try { w.onwrite({ type: 'write' }); } catch (e) {} }
+            if (w.onwriteend) { try { w.onwriteend({ type: 'writeend' }); } catch (e) {} }
+          }, 0);
+        },
+        write: function(data) {
+          w.readyState = 1;
+          if (w.onwritestart) { try { w.onwritestart({ type: 'writestart' }); } catch (e) {} }
+          var blob = data instanceof Blob ? data : new Blob([data]);
+          var fr = new FileReader();
+          fr.onload = function() {
+            qhFsFiles[fullPath] = fr.result;
+            w.length = qhFsFiles[fullPath].byteLength;
+            w.position = w.length;
+            w.readyState = 2;
+            if (w.onwrite) { try { w.onwrite({ type: 'write' }); } catch (e) {} }
+            if (w.onwriteend) { try { w.onwriteend({ type: 'writeend' }); } catch (e) {} }
+          };
+          fr.onerror = function() {
+            w.error = fr.error;
+            w.readyState = 2;
+            if (w.onerror) { try { w.onerror({ type: 'error' }); } catch (e) {} }
+            if (w.onwriteend) { try { w.onwriteend({ type: 'writeend' }); } catch (e) {} }
+          };
+          fr.readAsArrayBuffer(blob);
+        }
+      };
+      var init = qhFsFiles[fullPath];
+      if (init) { w.length = init.byteLength; }
+      return w;
+    }
+    function qhNewFileEntry(name, fullPath) {
+      return {
+        isFile: true, isDirectory: false, name: name, fullPath: fullPath, filesystem: qhFsObj,
+        file: function(cb, err) {
+          try {
+            var buf = qhFsFiles[fullPath] || new ArrayBuffer(0);
+            if (cb) { cb(new File([buf], name, { type: mimeOf(name) })); }
+          } catch (e) { if (err) { err(e); } }
+        },
+        getMetadata: function(cb, err) {
+          var buf = qhFsFiles[fullPath];
+          if (cb) { cb({ size: buf ? buf.byteLength : 0, modificationTime: new Date() }); }
+        },
+        createWriter: function(cb, err) {
+          if (cb) { setTimeout(function() { cb(qhNewWriter(fullPath)); }, 0); }
+        },
+        createWritable: function() {
+          return Promise.resolve(qhNewWriter(fullPath));
+        },
+        copyTo: function(dir, newName, cb, err) {
+          try {
+            var nn = newName || name;
+            var np = (dir && dir.fullPath ? dir.fullPath : '') + '/' + nn;
+            var cur = qhFsFiles[fullPath] || new ArrayBuffer(0);
+            qhFsFiles[np] = cur.slice(0);
+            if (cb) { cb(qhNewFileEntry(nn, np)); }
+          } catch (e) { if (err) { err(e); } }
+        },
+        remove: function(cb, err) { delete qhFsFiles[fullPath]; if (cb) { cb(); } },
+        toURL: function() {
+          return URL.createObjectURL(new Blob([qhFsFiles[fullPath] || new ArrayBuffer(0)]));
+        },
+        getParent: function(cb, err) { if (cb) { cb(qhRootDir); } }
+      };
+    }
+    var qhRootDir = {
+      isFile: false, isDirectory: true, name: '', fullPath: '/',
+      getFile: function(path, opts, cb, err) {
+        var o = opts || {};
+        var p = String(path);
+        console.warn('[qh fs] getFile ' + p + ' create=' + !!o.create + ' exclusive=' + !!o.exclusive);
+        while (p.charAt(0) === '/') { p = p.substring(1); }
+        while (p.length > 0 && p.charAt(p.length - 1) === '/') { p = p.substring(0, p.length - 1); }
+        p = '/' + p;
+        if (p.indexOf('..') >= 0) {
+          if (err) { err(new Error('SecurityError path')); }
+          return;
+        }
+        var has = Object.prototype.hasOwnProperty.call(qhFsFiles, p);
+        if (!has) {
+          if (o.create) {
+            qhFsFiles[p] = new ArrayBuffer(0);
+          } else {
+            var nf = new Error('NotFoundError');
+            nf.name = 'NotFoundError';
+            if (err) { err(nf); }
+            return;
+          }
+        } else if (o.create && o.exclusive) {
+          var ex = new Error('InvalidModificationError');
+          ex.name = 'InvalidModificationError';
+          if (err) { err(ex); }
+          return;
+        }
+        if (cb) { cb(qhNewFileEntry(p.substring(p.lastIndexOf('/') + 1), p)); }
+      },
+      getDirectory: function(path, opts, cb, err) { if (cb) { cb(qhRootDir); } },
+      createReader: function() {
+        return { readEntries: function(cb) { if (cb) { cb([]); } } };
+      },
+      removeRecursively: function(cb, err) { if (cb) { cb(); } }
+    };
+    qhFsObj = { name: 'qhTemp', root: qhRootDir };
+    window.TEMPORARY = 0;
+    window.PERSISTENT = 1;
+    window.requestFileSystem = function(type, size, cb, err) {
+      console.warn('[qh fs] requestFileSystem type=' + type + ' size=' + size);
+      if (cb) { setTimeout(function() { cb(qhFsObj); }, 0); }
+    };
+    window.webkitRequestFileSystem = window.requestFileSystem;
+    console.warn('[qh launch] temp fs shim installed');
+var MIME = {
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  docm: 'application/vnd.ms-word.document.macroEnabled.12',
+  dot: 'application/msword',
+  dotx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
+  dotm: 'application/vnd.ms-word.template.macroEnabled.12',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12',
+  xlt: 'application/vnd.ms-excel',
+  xltx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.template',
+  xltm: 'application/vnd.ms-excel.template.macroEnabled.12',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  pptm: 'application/vnd.ms-powerpoint.presentation.macroEnabled.12',
+  pot: 'application/vnd.ms-powerpoint',
+  potx: 'application/vnd.openxmlformats-officedocument.presentationml.template',
+  potm: 'application/vnd.ms-powerpoint.template.macroEnabled.12',
+  pps: 'application/vnd.ms-powerpoint',
+  ppsx: 'application/vnd.openxmlformats-officedocument.presentationml.slideshow',
+  csv: 'text/csv'
+};
+function mimeOf(n) {
+  var s = String(n);
+  var i = s.lastIndexOf('.');
+  if (i < 0 || i === s.length - 1) { return ''; }
+  var e = s.substring(i + 1).toLowerCase();
+  return Object.prototype.hasOwnProperty.call(MIME, e) ? MIME[e] : '';
+}
+var cached = null;
+var pending = null;
+function loadBytes() {
+  if (cached) { return Promise.resolve(cached); }
+  if (pending) { return pending; }
+  pending = fetch(launchUrl).then(function(r) {
+    if (!r.ok) { throw new Error('HTTP ' + r.status); }
+    return r.arrayBuffer();
+  }).then(function(buf) {
+    console.warn('[qh launch] loaded bytes: ' + buf.byteLength);
+    cached = buf;
+    pending = null;
+    return buf;
+  }).catch(function(e) {
+    pending = null;
+    console.warn('[qh launch] fetch failed: ' + launchUrl + ' ' + (e && e.message ? e.message : e));
+    throw e;
+  });
+  return pending;
+}
+/* 方法属性须不可枚举：Office fileHandleStore.addFile(uuid, handle) 把 handle 经
+   IDB 结构化克隆持久化，可枚举函数属性触发 DataCloneError（未捕获 rejection）；
+   克隆只取自有可枚举属性，非枚举方法不影响调用 */
+var handle = { kind: 'file', name: fileName };
+Object.defineProperty(handle, 'getFile', {
+  enumerable: false,
+  value: function() {
+    return loadBytes().then(function(buf) {
+      return new File([buf], fileName, { type: mimeOf(fileName) });
+    });
+  }
+});
+Object.defineProperty(handle, 'isSameEntry', {
+  enumerable: false,
+  value: function(o) { return Promise.resolve(o === handle); }
+});
+Object.defineProperty(handle, 'queryPermission', {
+  enumerable: false,
+  value: function() { return Promise.resolve('granted'); }
+});
+Object.defineProperty(handle, 'requestPermission', {
+  enumerable: false,
+  value: function() { return Promise.resolve('granted'); }
+});
+var queue = {
+  setConsumer: function(cb) {
+    if (typeof cb !== 'function') { return; }
+    console.warn('[qh launch] consumer registered');
+    setTimeout(function() {
+      console.warn('[qh launch] deliver launchParams: ' + fileName);
+      try {
+        cb({ targetURL: location.href, files: [handle] });
+      } catch (e) {
+        console.warn('[qh launch] consumer error: ' + (e && e.message ? e.message : e));
+      }
+    }, 0);
+  }
+};
+/* ArkWeb 原生 window.launchQueue 存在且不可被普通赋值覆盖（sloppy mode 静默失败，
+   真机实证 mainApp hd() 调到原生 setConsumer → consumer 永不触发 → 白屏无报错）。
+   三层安装：defineProperty 自有属性 → 直接赋值 → 原生实例方法替换 */
+var preT = typeof window.launchQueue;
+var preOwn = false;
+try { preOwn = Object.prototype.hasOwnProperty.call(window, 'launchQueue'); } catch (e) {}
+var mode = 0;
+try {
+  Object.defineProperty(window, 'launchQueue', { value: queue, writable: true, configurable: true });
+  if (window.launchQueue === queue) { mode = 1; }
+} catch (e) {}
+if (mode === 0) {
+  try {
+    window.launchQueue = queue;
+    if (window.launchQueue === queue) { mode = 2; }
+  } catch (e) {}
+}
+if (mode === 0) {
+  try {
+    if (window.launchQueue && typeof window.launchQueue === 'object') {
+      window.launchQueue.setConsumer = queue.setConsumer;
+      if (window.launchQueue.setConsumer === queue.setConsumer) { mode = 3; }
+    }
+  } catch (e) {}
+}
+console.warn('[qh launch] installQueue mode=' + mode + ' preType=' + preT + ' preOwn=' + preOwn);
 })();
 `;
   }

@@ -18,7 +18,10 @@ export class _QhState {
   /** 外部（http/https 链接）拉起待打开的 URL，冷启动时由 Index 消费 */
   public pendingOpenUrl: string = ''
   /** 外部链接处理器（Index 注册，热启动 onNewWant 时消费） */
-  public externalUrlHandler: ((url: string) => void) | null = null
+  public externalUrlHandler: ((url: string, incognito?: boolean) => void) | null = null
+  /** 标签会话恢复完成（Index initTabs 置位；外部文件启动等需建标签的异步链路等待它，
+   *  避免冷启动期间 newTab 被 restoreSession 整体覆盖抹掉） */
+  public tabsReady: boolean = false
   /** @description 窗口宽度 -px */
   public static windowWidth_px: number;
   /** @description 窗口高度 -px */

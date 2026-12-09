@@ -18,11 +18,13 @@
 export const SHEET_ID_BOOKMARK_EDITOR: string = 'bookmark_editor'
 /** 已注册的全局半模态内容 id：资源嗅探面板 */
 export const SHEET_ID_SNIFF_PANEL: string = 'sniff_panel'
+/** 已注册的全局半模态内容 id：扩展 popup 面板 */
+export const SHEET_ID_EXT_POPUP: string = 'ext_popup'
 
 /** 全局半模态打开参数 */
 export class GlobalSheetOptions {
-  /** sheet 高度（vp） */
-  height: number = 560
+  /** sheet 高度（vp 或百分比字符串） */
+  height: Length = 560
   /** 展示形态：BOTTOM 底部半模态 | CENTER 居中 */
   preferType: SheetType = SheetType.BOTTOM
   /** 顶部拖拽条 */
@@ -31,14 +33,21 @@ export class GlobalSheetOptions {
   showClose: boolean = false
   /** 本次打开的关闭回调（手势或编程关闭，每次打开周期触发一次；可为 null） */
   onClosed: (() => void) | null = null
+  /** sheet 宽度（百分比字符串或 Dimension 单位值） */
+  width: Dimension = '100%'
+  /** sheet 背景色 */
+  backgroundColor: ResourceColor = $r('sys.color.comp_background_primary')
 
-  constructor(height: number = 560, preferType: SheetType = SheetType.BOTTOM,
-    dragBar: boolean = true, showClose: boolean = false, onClosed: (() => void) | null = null) {
+  constructor(height: Length = 560, preferType: SheetType = SheetType.BOTTOM,
+    dragBar: boolean = true, showClose: boolean = false, onClosed: (() => void) | null = null,
+    width: Dimension = '100%', backgroundColor: ResourceColor = $r('sys.color.comp_background_primary')) {
     this.height = height
     this.preferType = preferType
     this.dragBar = dragBar
     this.showClose = showClose
     this.onClosed = onClosed
+    this.width = width
+    this.backgroundColor = backgroundColor
   }
 }
 
@@ -50,10 +59,12 @@ export class GlobalSheetOptions {
 export class GlobalSheetVM {
   /** 当前内容（打开时由注册表解析） */
   @Trace content: WrappedBuilder<[]> | null = null
-  @Trace height: number = 560
+  @Trace height: Length = 560
   @Trace preferType: SheetType = SheetType.BOTTOM
   @Trace dragBar: boolean = true
   @Trace showClose: boolean = false
+  @Trace width: Dimension = '100%'
+  @Trace backgroundColor: ResourceColor = $r('sys.color.comp_background_primary')
   /** 面板可见性真值（宿主经 onVisibilityChanged 同步到本地 @Local 驱动 bindSheet） */
   @Trace visible: boolean = false
   /** 宿主注册：驱动根节点 bindSheet isShow 的本地布尔 */
@@ -82,9 +93,16 @@ export class GlobalSheetVM {
     this.preferType = options.preferType
     this.dragBar = options.dragBar
     this.showClose = options.showClose
+    this.width = options.width
+    this.backgroundColor = options.backgroundColor
     this.onClosed = options.onClosed
     this.sessionOpen = true
     this.setVisible(true)
+  }
+
+  /** 运行期更新 sheet 背景色（扩展 popup 页色探测等，宿主 bindSheet 经 @Trace 自动重应用） */
+  setBackgroundColor(color: ResourceColor): void {
+    this.backgroundColor = color
   }
 
   /** 编程关闭（内容内部按钮等）；关闭回调待宿主 onDisappear 后触发 */
