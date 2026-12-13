@@ -12,13 +12,11 @@ import { SettingsUtils } from '../common/utils/app/SettingsUtils';
 import { ResourceUtils } from '../common/utils/app/ResourceUtil';
 import { SiteSettingsViewModel, SitePolicy, siteSettingsVM } from './SiteSettingsViewModel';
 import { CustomItemInfo, ItemActionType, RadioConfig } from '../common/entity/CusItemInfo';
-import { scanBarcode, scanCore } from '@kit.ScanKit';
-import { BusinessError, print } from '@kit.BasicServicesKit';
+import { BusinessError, print, pasteboard } from '@kit.BasicServicesKit';
 import { Want } from '@kit.AbilityKit';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { image } from '@kit.ImageKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
-import { systemShare } from '@kit.ShareKit';
 import { adBlockEngine } from '../common/utils/adblock/AdBlockEngine';
 import { inspectorVM } from './InspectorViewModel';
 import { webview } from '@kit.ArkWeb';
@@ -1790,48 +1788,25 @@ export class MenuViewModel {
       })
   }
 
-  /** 扫码：调起系统默认扫码界面，结果按地址栏提交逻辑在当前标签打开 */
+  /** 扫码：OpenHarmony 无 ScanKit，降级提示不支持 */
   startScan(): void {
-    const options: scanBarcode.ScanOptions = {
-      scanTypes: [scanCore.ScanType.ALL],
-      enableMultiMode: false,
-      enableAlbum: true
-    }
-    scanBarcode.startScanForResult(_QhState.Context, options)
-      .then((result: scanBarcode.ScanResult) => {
-        const text: string = result.originalValue.trim()
-        if (text !== '') {
-          browserVM.submitAddress(text)
-        }
-      })
-      .catch((error: BusinessError): void => {
-        // 用户取消等场景静默处理
-        logger.error(`startScan failed: ${error.code} ${error.message}`)
-      })
+    toastUtil.showToast({ message: $r('app.string.feature_not_supported') })
   }
 
-  /** 分享当前页面：调系统分享面板（链接 + 标题） */
+  /** 分享当前页面：OpenHarmony 无系统分享面板，降级复制链接 */
   private shareCurrentPage(): void {
     const tab = tabsVM.activeTab
     const url = tab !== null ? tab.url : ''
-    const title = tab !== null ? tab.title : ''
     if (url === '') {
       return
     }
-    try {
-      const data = new systemShare.SharedData({
-        utd: 'general.hyperlink',
-        content: url,
-        title: title !== '' ? title : url
+    const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, url)
+    pasteboard.getSystemPasteboard().setData(data)
+      .then((): void => {
+        toastUtil.showToast({ message: $r('app.string.copied') })
       })
-      const controller = new systemShare.ShareController(data)
-      controller.show(_QhState.Context, {})
-        .catch((error: BusinessError): void => {
-          logger.error(`share failed: ${error.code} ${error.message}`)
-        })
-    } catch (e) {
-      logger.error(`share exception: ${e}`)
-    }
+      .catch((): void => {
+      })
   }
 
   /** 标记广告：当前页地址加入广告拦截自定义规则并同步内核 */

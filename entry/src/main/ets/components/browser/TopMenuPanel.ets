@@ -4,7 +4,6 @@ import { util } from '@kit.ArkTS';
 import { image } from '@kit.ImageKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
-import { generateBarcode, scanCore } from '@kit.ScanKit';
 import cert from '@ohos.security.cert';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { QhState, _QhState } from '../../entryability/AppState';
@@ -142,10 +141,13 @@ export struct TopMenuPanel {
   }
 
   private openSheet(kind: string): void {
-    this.sheetKind = kind
+    // 二维码依赖 ScanKit 生成能力，OpenHarmony 无 ScanKit：入口保留，降级提示不支持
     if (kind === 'qr') {
-      this.loadQr()
-    } else if (kind === 'cert') {
+      toastUtil.showToast({ message: $r('app.string.feature_not_supported') })
+      return
+    }
+    this.sheetKind = kind
+    if (kind === 'cert') {
       this.loadCert()
     } else if (kind === 'cookies') {
       this.loadCookies()
@@ -160,23 +162,6 @@ export struct TopMenuPanel {
   private currentUrl(): string {
     const tab = tabsVM.activeTab
     return tab !== null ? tab.url : ''
-  }
-
-  private loadQr(): void {
-    const url: string = this.currentUrl()
-    this.qrLoading = true
-    const opts: generateBarcode.CreateOptions = {
-      scanType: scanCore.ScanType.QR_CODE,
-      height: 600,
-      width: 600
-    }
-    generateBarcode.createBarcode(url, opts).then((pm: image.PixelMap): void => {
-      this.qrPixmap = pm
-      this.qrLoading = false
-    }).catch((): void => {
-      this.qrPixmap = undefined
-      this.qrLoading = false
-    })
   }
 
   /** 保存二维码到图库（SaveButton 安组件授权） */

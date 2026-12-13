@@ -3433,6 +3433,10 @@
       "value": "已复制"
     },
     {
+      "name": "feature_not_supported",
+      "value": "当前系统暂不支持该功能"
+    },
+    {
       "name": "password_save_prompt",
       "value": "提示保存密码"
     },

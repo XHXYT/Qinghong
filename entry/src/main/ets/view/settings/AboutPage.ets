@@ -56,9 +56,6 @@ struct AboutPage {
     if (version === webview.ArkWebEngineVersion.M132) {
       return 'ArkWeb M132'
     }
-    if (version === webview.ArkWebEngineVersion.M144) {
-      return 'ArkWeb M144'
-    }
     if (version === webview.ArkWebEngineVersion.ARKWEB_EVERGREEN) {
       return 'ArkWeb 常青内核'
     }

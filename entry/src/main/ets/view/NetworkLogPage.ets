@@ -1,6 +1,5 @@
-import { pasteboard, BusinessError } from '@kit.BasicServicesKit';
-import { systemShare } from '@kit.ShareKit';
-import { QhState, _QhState } from '../entryability/AppState';
+import { pasteboard } from '@kit.BasicServicesKit';
+import { QhState } from '../entryability/AppState';
 import { netLogVM, NetLogEntry, NetworkLogViewModel } from '../viewmodel/NetworkLogViewModel';
 import { AdBlockEngine } from '../common/utils/adblock/AdBlockEngine';
 import { toastUtil } from '../common/utils/ui/ToastUtils';
@@ -115,21 +114,15 @@ export struct NetworkLogTab {
     }
   }
 
+  /** 分享链接（OpenHarmony 无系统分享面板，降级复制链接） */
   private shareUrl(url: string): void {
-    try {
-      const data = new systemShare.SharedData({
-        utd: 'general.hyperlink',
-        content: url,
-        title: url
+    const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, url)
+    pasteboard.getSystemPasteboard().setData(data)
+      .then((): void => {
+        toastUtil.showToast({ message: $r('app.string.copied') })
       })
-      const controller = new systemShare.ShareController(data)
-      controller.show(_QhState.Context, {})
-        .catch((error: BusinessError): void => {
-          console.error(`[NetworkLogTab] 分享失败: ${error.code} ${error.message}`)
-        })
-    } catch (e) {
-      console.error(`[NetworkLogTab] 分享异常: ${e}`)
-    }
+      .catch((): void => {
+      })
   }
 
   build() {

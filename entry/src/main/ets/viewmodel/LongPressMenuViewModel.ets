@@ -1,14 +1,9 @@
-import { systemShare } from '@kit.ShareKit';
-import { detectBarcode, scanBarcode, scanCore } from '@kit.ScanKit';
-import { http } from '@kit.NetworkKit';
-import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { tabsVM, TabInfo } from './TabsViewModel';
 import { downloadVM } from './DownloadViewModel';
 import { browserVM } from './BrowserViewModel';
 import { toastUtil } from '../common/utils/ui/ToastUtils';
 import { adBlockEngine } from '../common/utils/adblock/AdBlockEngine';
-import { _QhState } from '../entryability/AppState';
 
 /**
  * 网页元素长按菜单（PC 窗口模式为右键菜单）动作执行
@@ -91,25 +86,12 @@ export class LongPressMenuViewModel {
     this.copyText(text)
   }
 
-  /** 分享网页选中文本 */
+  /** 分享网页选中文本（OpenHarmony 无系统分享面板，降级复制文本） */
   shareText(text: string): void {
     if (text.trim() === '') {
       return
     }
-    try {
-      const data = new systemShare.SharedData({
-        utd: 'general.plain-text',
-        content: text,
-        title: text
-      })
-      const controller = new systemShare.ShareController(data)
-      controller.show(_QhState.Context, {})
-        .catch((error: BusinessError): void => {
-          console.error(`[LongPressVM] 分享文本失败: ${error.code} ${error.message}`)
-        })
-    } catch (e) {
-      console.error(`[LongPressVM] 分享文本异常: ${e}`)
-    }
+    this.copyText(text)
   }
 
   /** 用地址栏提交逻辑搜索选中文本 */
@@ -152,25 +134,12 @@ export class LongPressMenuViewModel {
     }
   }
 
-  /** 系统分享面板（分享链接） */
+  /** 系统分享降级：复制链接（OpenHarmony 无系统分享面板） */
   private share(url: string): void {
     if (url === '') {
       return
     }
-    try {
-      const data = new systemShare.SharedData({
-        utd: 'general.hyperlink',
-        content: url,
-        title: url
-      })
-      const controller = new systemShare.ShareController(data)
-      controller.show(_QhState.Context, {})
-        .catch((error: BusinessError): void => {
-          console.error(`[LongPressVM] 分享失败: ${error.code} ${error.message}`)
-        })
-    } catch (e) {
-      console.error(`[LongPressVM] 分享异常: ${e}`)
-    }
+    this.copyText(url)
   }
 
   /** 以图搜图：百度识图按图片地址搜索 */
@@ -199,83 +168,9 @@ export class LongPressMenuViewModel {
       })
   }
 
-  /** 识别图片二维码：下载到缓存后调 ScanKit 图码识别，结果按地址栏提交逻辑打开 */
-  private scanImage(imageUrl: string): void {
-    if (imageUrl === '') {
-      return
-    }
-    const req = http.createHttp()
-    req.request(imageUrl, {
-      expectDataType: http.HttpDataType.ARRAY_BUFFER,
-      connectTimeout: 10000,
-      readTimeout: 15000
-    })
-      .then((resp: http.HttpResponse): void => {
-        req.destroy()
-        const buf = resp.result
-        if (!(buf instanceof ArrayBuffer)) {
-          toastUtil.showToast({ message: $r('app.string.qr_not_found') })
-          return
-        }
-        const filePath = `${_QhState.Context.cacheDir}/lp_scan_${Date.now()}.img`
-        try {
-          const file = fileIo.openSync(filePath,
-            fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
-          fileIo.writeSync(file.fd, buf)
-          fileIo.closeSync(file)
-        } catch (e) {
-          console.error(`[LongPressVM] 二维码缓存写入失败: ${e}`)
-          toastUtil.showToast({ message: $r('app.string.qr_not_found') })
-          return
-        }
-        this.detectQrFile(filePath)
-      })
-      .catch((error: BusinessError): void => {
-        req.destroy()
-        console.error(`[LongPressVM] 二维码图片下载失败: ${error.code} ${error.message}`)
-        toastUtil.showToast({ message: $r('app.string.qr_not_found') })
-      })
-  }
-
-  /** 对本地图片文件做图码识别 */
-  private detectQrFile(filePath: string): void {
-    const options: scanBarcode.ScanOptions = {
-      scanTypes: [scanCore.ScanType.ALL],
-      enableMultiMode: false,
-      enableAlbum: false
-    }
-    try {
-      detectBarcode.decode({ uri: `file://${filePath}` }, options,
-        (error: BusinessError, results: Array<scanBarcode.ScanResult>): void => {
-          try {
-            fileIo.unlinkSync(filePath)
-          } catch (e) {
-          }
-          let text = ''
-          try {
-            if (results !== undefined && results.length > 0) {
-              text = results[0].originalValue.trim()
-            }
-          } catch (e) {
-            text = ''
-          }
-          if (error !== undefined && error !== null && error.code !== 0) {
-            console.error(`[LongPressVM] 图码识别失败: ${error.code} ${error.message}`)
-          }
-          if (text !== '') {
-            browserVM.submitAddress(text)
-          } else {
-            toastUtil.showToast({ message: $r('app.string.qr_not_found') })
-          }
-        })
-    } catch (e) {
-      try {
-        fileIo.unlinkSync(filePath)
-      } catch (err) {
-      }
-      console.error(`[LongPressVM] 图码识别异常: ${e}`)
-      toastUtil.showToast({ message: $r('app.string.qr_not_found') })
-    }
+  /** 识别图片二维码：OpenHarmony 无 ScanKit 图码识别，降级提示不支持 */
+  private scanImage(_imageUrl: string): void {
+    toastUtil.showToast({ message: $r('app.string.feature_not_supported') })
   }
 }
 

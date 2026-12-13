@@ -30,7 +30,6 @@ import { DataClearer } from '../common/utils/app/DataClearer';
 import { StatusBarSync } from '../common/utils/ui/StatusBarSync';
 import { EXT_SCHEME } from '../common/utils/extension/ExtensionResources';
 import { webview } from '@kit.ArkWeb';
-import { TextReader, WindowManager } from '@kit.SpeechKit';
 
 const logger = createLogger('EntryAbility')
 
@@ -192,12 +191,6 @@ export default class EntryAbility extends UIAbility {
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
     logger.info('Lifecycle', 'EntryAbility onWindowStageCreate');
-    // 朗读控件（TextReader）前置：必须在 init 前设置窗口管理器，否则朗读控件初始化失败
-    try {
-      WindowManager.setWindowStage(windowStage);
-    } catch (error) {
-      logger.error('Lifecycle', `WindowManager.setWindowStage failed: ${error}`);
-    }
     // loadContent 内部（Index 构建/恢复标签的首个 Web attach）早于 loadContent 回调，
     // 断点不预置时 UA 会按 widthBp=0 的手机形态错误下发；先按窗口物理宽预置先导值
     this.preinitWindowWidthBp(windowStage)

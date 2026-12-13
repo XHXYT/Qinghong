@@ -1,5 +1,5 @@
 import { NaviContainer, NaviBarButton } from '../components/NaviContainer';
-import { QhState, _QhState } from '../entryability/AppState';
+import { QhState } from '../entryability/AppState';
 import { browserVM } from '../viewmodel/BrowserViewModel';
 import { bookmarkVM } from '../viewmodel/BookmarkViewModel';
 import BookmarkInfo from '../common/entity/BookmarkInfo';
@@ -9,8 +9,7 @@ import { CustomListItem } from '../components/CusItemBuilder';
 import { CustomItemInfo, ItemActionType, ContextMenuItem } from '../common/entity/CusItemInfo';
 import { toastUtil } from '../common/utils/ui/ToastUtils';
 import { ResourceUtils } from '../common/utils/app/ResourceUtil';
-import { systemShare } from '@kit.ShareKit';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { pasteboard } from '@kit.BasicServicesKit';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { globalSheetVM, GlobalSheetOptions, SHEET_ID_BOOKMARK_EDITOR } from '../common/utils/ui/GlobalSheet';
 import { shortcutVM } from '../viewmodel/ShortcutViewModel';
@@ -643,21 +642,15 @@ struct BookmarkPage {
 
   // —— 单项操作 ——
 
+  /** 分享书签（OpenHarmony 无系统分享面板，降级复制链接） */
   private shareBookmark(b: BookmarkInfo): void {
-    try {
-      const data = new systemShare.SharedData({
-        utd: 'general.hyperlink',
-        content: b.url,
-        title: b.title
+    const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, b.url)
+    pasteboard.getSystemPasteboard().setData(data)
+      .then((): void => {
+        toastUtil.showToast({ message: $r('app.string.copied') })
       })
-      const controller = new systemShare.ShareController(data)
-      controller.show(_QhState.Context, {})
-        .catch((error: BusinessError): void => {
-          console.error(`[BookmarkPage] 分享失败: ${error.code} ${error.message}`)
-        })
-    } catch (e) {
-      console.error(`[BookmarkPage] 分享异常: ${e}`)
-    }
+      .catch((): void => {
+      })
   }
 
   private openInNewTab(b: BookmarkInfo): void {

@@ -6,7 +6,6 @@ import { toastUtil } from '../common/utils/ui/ToastUtils';
 import { QhState, _QhState } from '../entryability/AppState';
 import { pasteboard, BusinessError } from '@kit.BasicServicesKit';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
-import { systemShare } from '@kit.ShareKit';
 import { Want, wantConstant } from '@kit.AbilityKit';
 import { CustomContentDialog, SymbolGlyphModifier } from '@kit.ArkUI';
 import { buildDialogButtons } from '../components/dialog/AppContentDialog';
@@ -252,26 +251,7 @@ struct DownloadsPage {
     return $r('sys.symbol.doc_text')
   }
 
-  /** 文件扩展名对应 UTD 类型（分享面板按类型匹配可接收应用） */
-  private utdOf(fileName: string): string {
-    const dot: number = fileName.lastIndexOf('.')
-    const ext: string = dot >= 0 ? fileName.substring(dot + 1).toLowerCase() : ''
-    if (VIDEO_EXT.indexOf(ext) >= 0) {
-      return 'general.video'
-    }
-    if (AUDIO_EXT.indexOf(ext) >= 0) {
-      return 'general.audio'
-    }
-    if (IMAGE_EXT.indexOf(ext) >= 0) {
-      return 'general.image'
-    }
-    if (ARCHIVE_EXT.indexOf(ext) >= 0) {
-      return 'general.archive'
-    }
-    return 'general.file'
-  }
-
-  /** 成品文件是否已落盘（可打开 / 分享文件） */
+  /** 成品文件是否已落盘（可打开） */
   private fileReady(r: DownloadRecordInfo): boolean {
     try {
       return r.status === 'completed' && fileIo.accessSync(r.path)
@@ -399,35 +379,15 @@ struct DownloadsPage {
       })
   }
 
-  /** 分享：已完成且文件在则分享文件本体，否则分享下载链接 */
+  /** 分享（OpenHarmony 无系统分享面板，降级复制下载链接） */
   private shareRecord(r: DownloadRecordInfo): void {
-    try {
-      if (this.fileReady(r)) {
-        const data = new systemShare.SharedData({
-          utd: this.utdOf(r.fileName),
-          uri: fileUri.getUriFromPath(r.path),
-          title: r.fileName
-        })
-        const controller = new systemShare.ShareController(data)
-        controller.show(_QhState.Context, {})
-          .catch((error: BusinessError): void => {
-            console.error(`[DownloadsPage] 分享文件失败: ${error.code} ${error.message}`)
-          })
-        return
-      }
-      const data = new systemShare.SharedData({
-        utd: 'general.hyperlink',
-        content: r.url,
-        title: r.fileName
+    const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, r.url)
+    pasteboard.getSystemPasteboard().setData(data)
+      .then((): void => {
+        toastUtil.showToast({ message: $r('app.string.copied') })
       })
-      const controller = new systemShare.ShareController(data)
-      controller.show(_QhState.Context, {})
-        .catch((error: BusinessError): void => {
-          console.error(`[DownloadsPage] 分享链接失败: ${error.code} ${error.message}`)
-        })
-    } catch (e) {
-      console.error(`[DownloadsPage] 分享异常: ${e}`)
-    }
+      .catch((): void => {
+      })
   }
 
   /** 删除拦截弹窗：删除任务及对应文件 / 仅删除任务 / 取消 */
