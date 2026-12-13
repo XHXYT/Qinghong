@@ -243,6 +243,13 @@ struct BookmarkPage {
     this.buildEditRows()
   }
 
+  /** 右上角编辑按钮：进入多选编辑模式（空选） */
+  private enterEditMode(): void {
+    this.selectMode = true
+    this.selectedKeys = []
+    this.buildEditRows()
+  }
+
   private exitSelectMode(): void {
     this.selectMode = false
     this.selectedKeys = []
@@ -807,6 +814,12 @@ struct BookmarkPage {
         symbol: $r('sys.symbol.plus'),
         action: (): void => {
           this.openAddEditor()
+        }
+      }),
+      new NaviBarButton({
+        symbol: $r('sys.symbol.square_and_pencil'),
+        action: (): void => {
+          this.enterEditMode()
         }
       })
     ]

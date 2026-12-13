@@ -1,7 +1,7 @@
 import { SettingsScaffold, SettingsSection, SettingsCard } from '../../../components/SettingsScaffold';
 import { appSettings } from '../../../common/entity/SettingsModel';
 import { CustomItemInfo, ItemActionType, MenuOption } from '../../../common/entity/CusItemInfo';
-import { PickerConfig, PickerOption, pickerSheetHeight, SheetPicker } from '../../../components/SheetPicker';
+import { PickerOption, openGlobalPicker } from '../../../components/SheetPicker';
 import { ResourceUtils } from '../../../common/utils/app/ResourceUtil';
 import { VIDEO_KB_SHORTCUTS, kbKeyNameOf, kbIsModifierCode, parseVideoKbOverrides } from '../../../common/constants/KbShortcuts';
 import { QhState } from '../../../entryability/AppState';
@@ -48,8 +48,6 @@ struct VideoSettingsPage {
   @Local kbRows: VideoKbRow[] = []
   /** 正在改键的行 id（空 = 无） */
   @Local editingId: string = ''
-  @Local picker: PickerConfig = new PickerConfig()
-  @Local showSheet: boolean = false
 
   aboutToAppear(): void {
     this.buildItems()
@@ -245,17 +243,16 @@ struct VideoSettingsPage {
   }
 
   private openVideoPlayerPicker(): void {
-    this.picker.title = $r('app.string.video_player')
-    this.picker.options = [
-      new PickerOption('system', $r('app.string.vp_system')),
-      new PickerOption('none', $r('app.string.vp_none'))
-    ]
-    this.picker.selected = appSettings.video_player
-    this.picker.onSelect = (v: string): void => {
-      appSettings.video_player = v
-      this.setPlayerValue(ResourceUtils.getString(videoPlayerLabel(v)))
-    }
-    this.showSheet = true
+    openGlobalPicker($r('app.string.video_player'),
+      [
+        new PickerOption('system', $r('app.string.vp_system')),
+        new PickerOption('none', $r('app.string.vp_none'))
+      ],
+      appSettings.video_player,
+      (v: string): void => {
+        appSettings.video_player = v
+        this.setPlayerValue(ResourceUtils.getString(videoPlayerLabel(v)))
+      })
   }
 
   private setPlayerValue(v: string): void {
@@ -320,7 +317,6 @@ struct VideoSettingsPage {
       sections: this.groups,
       footer: (): void => {
         this.kbCard()
-        this.pageFooter()
       }
     })
   }
@@ -419,34 +415,6 @@ struct VideoSettingsPage {
     .justifyContent(FlexAlign.Center)
     .onClick(() => {
       this.resetKb()
-    })
-  }
-
-  /** 列表末尾锚点：挂载半模态 bindSheet */
-  @Builder
-  pageFooter() {
-    Row()
-      .height(1)
-      .width('100%')
-      .bindSheet(this.showSheet!!, this.sheetContent(), {
-        preferType: SheetType.CENTER,
-        height: pickerSheetHeight(2),
-        dragBar: true,
-        showClose: false,
-        backgroundColor: $r('sys.color.comp_background_primary'),
-        onDisappear: (): void => {
-          this.showSheet = false
-        }
-      })
-  }
-
-  @Builder
-  sheetContent() {
-    SheetPicker({
-      config: this.picker,
-      close: (): void => {
-        this.showSheet = false
-      }
     })
   }
 }

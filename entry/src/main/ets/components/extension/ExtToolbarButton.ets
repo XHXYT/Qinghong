@@ -147,8 +147,11 @@ export struct ExtToolbarButton {
     }
     .width(290)
     .padding(8)
-    .borderRadius(16)
-    .backgroundColor($r('app.color.background_color'))
+    // 对齐系统默认菜单（源码 menu_view.cpp）：COMPONENT_ULTRA_THICK 超厚磨砂材质 + 菜单级投影
+    .borderRadius(24)
+    .backgroundColor(Color.Transparent)
+    .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THICK)
+    .shadow(ShadowStyle.OUTER_DEFAULT_MD)
   }
 
   build() {

@@ -1,7 +1,7 @@
 import { CustomContentDialog } from '@kit.ArkUI';
 import { SettingsSection, SettingsScaffold } from '../../../components/SettingsScaffold';
 import { CustomItemInfo, ItemActionType } from '../../../common/entity/CusItemInfo';
-import { PickerConfig, PickerOption, pickerSheetHeight, SheetPicker } from '../../../components/SheetPicker';
+import { PickerOption, openGlobalPicker } from '../../../components/SheetPicker';
 import { buildDialogButtons } from '../../../components/dialog/AppContentDialog';
 import { appSettings } from '../../../common/entity/SettingsModel';
 import { ResourceUtils } from '../../../common/utils/app/ResourceUtil';
@@ -60,9 +60,6 @@ export function SettingsTranslateBuilder() {
 struct TranslateSettingsPage {
 
   @Local sections: SettingsSection[] = []
-  @Local showPicker: boolean = false
-  @Local picker: PickerConfig = new PickerConfig()
-  @Local pickerHeight: number = 0
   @Local dialogTitle: ResourceStr = ''
   @Local inputValue: string = ''
   private dialogKind: string = ''
@@ -258,15 +255,11 @@ struct TranslateSettingsPage {
     for (const code of TranslateLang.CODES) {
       options.push(new PickerOption(code, TranslateLang.labelRes(code)))
     }
-    this.picker.title = $r('app.string.translate_target_lang')
-    this.picker.options = options
-    this.picker.selected = appSettings.translate_target_lang
-    this.picker.onSelect = (v: string): void => {
-      appSettings.translate_target_lang = v
-      this.targetItem.value = ResourceUtils.getString(TranslateLang.labelRes(v))
-    }
-    this.pickerHeight = pickerSheetHeight(options.length)
-    this.showPicker = true
+    openGlobalPicker($r('app.string.translate_target_lang'), options, appSettings.translate_target_lang,
+      (v: string): void => {
+        appSettings.translate_target_lang = v
+        this.targetItem.value = ResourceUtils.getString(TranslateLang.labelRes(v))
+      })
   }
 
   private openEnginePicker(): void {
@@ -279,16 +272,12 @@ struct TranslateSettingsPage {
       new PickerOption('deepl', 'DeepL'),
       new PickerOption('libre', 'LibreTranslate')
     ]
-    this.picker.title = $r('app.string.translate_engine')
-    this.picker.options = options
-    this.picker.selected = appSettings.translate_engine
-    this.picker.onSelect = (v: string): void => {
-      appSettings.translate_engine = v
-      this.refreshEngineItems()
-      this.refreshValues()
-    }
-    this.pickerHeight = pickerSheetHeight(options.length)
-    this.showPicker = true
+    openGlobalPicker($r('app.string.translate_engine'), options, appSettings.translate_engine,
+      (v: string): void => {
+        appSettings.translate_engine = v
+        this.refreshEngineItems()
+        this.refreshValues()
+      })
   }
 
   private inputPlaceholder(): ResourceStr {
@@ -381,36 +370,6 @@ struct TranslateSettingsPage {
       sections: this.sections,
       onShown: (): void => {
         this.refreshValues()
-      },
-      footer: (): void => {
-        this.pageFooter()
-      }
-    })
-  }
-
-  @Builder
-  pageFooter() {
-    Row()
-      .height(1)
-      .width('100%')
-      .bindSheet(this.showPicker!!, this.pickerBuilder(), {
-        preferType: SheetType.CENTER,
-        height: this.pickerHeight,
-        dragBar: true,
-        showClose: false,
-        backgroundColor: $r('sys.color.comp_background_primary'),
-        onDisappear: (): void => {
-          this.showPicker = false
-        }
-      })
-  }
-
-  @Builder
-  pickerBuilder() {
-    SheetPicker({
-      config: this.picker,
-      close: (): void => {
-        this.showPicker = false
       }
     })
   }

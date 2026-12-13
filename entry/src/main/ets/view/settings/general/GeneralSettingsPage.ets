@@ -9,7 +9,7 @@ import { historyVM } from '../../../viewmodel/HistoryViewModel';
 import { bookmarkVM } from '../../../viewmodel/BookmarkViewModel';
 import { dataBackupVM, DataBackupViewModel } from '../../../viewmodel/DataBackupViewModel';
 import { CustomItemInfo, ItemActionType } from '../../../common/entity/CusItemInfo';
-import { PickerConfig, PickerOption, pickerSheetHeight, SheetPicker } from '../../../components/SheetPicker';
+import { PickerOption, openGlobalPicker } from '../../../components/SheetPicker';
 import { buildDialogButtons } from '../../../components/dialog/AppContentDialog';
 import { toastUtil } from '../../../common/utils/ui/ToastUtils';
 import { ResourceUtils } from '../../../common/utils/app/ResourceUtil';
@@ -140,9 +140,6 @@ export function GeneralSettingsBuilder() {
 struct GeneralSettingsPage {
 
   @Local groups: SettingsSection[] = []
-  @Local picker: PickerConfig = new PickerConfig()
-  @Local showPicker: boolean = false
-  @Local pickerHeight: number = pickerSheetHeight(3)
 
   @Local clearSel: boolean[] = [false, false, false, false, false, false, false]
   @Local exitSel: boolean[] = parseExitClear('')
@@ -397,12 +394,7 @@ struct GeneralSettingsPage {
 
   private openPicker(title: ResourceStr, options: PickerOption[], selected: string,
     onSelect: (v: string) => void): void {
-    this.picker.title = title
-    this.picker.options = options
-    this.picker.selected = selected
-    this.picker.onSelect = onSelect
-    this.pickerHeight = pickerSheetHeight(options.length)
-    this.showPicker = true
+    openGlobalPicker(title, options, selected, onSelect)
   }
 
   private openLanguagePicker(): void {
@@ -636,37 +628,6 @@ struct GeneralSettingsPage {
       onShown: (): void => {
         // 从系统设置返回后刷新默认浏览器状态
         this.setItemValue('set_default_browser', this.defaultBrowserStatus())
-      },
-      footer: (): void => {
-        this.pageFooter()
-      }
-    })
-  }
-
-  /** 列表末尾锚点：挂载选择器 bindSheet */
-  @Builder
-  pageFooter() {
-    Row()
-      .height(1)
-      .width('100%')
-      .bindSheet(this.showPicker!!, this.pickerBuilder(), {
-        preferType: SheetType.CENTER,
-        height: this.pickerHeight,
-        dragBar: true,
-        showClose: false,
-        backgroundColor: $r('sys.color.comp_background_primary'),
-        onDisappear: (): void => {
-          this.showPicker = false
-        }
-      })
-  }
-
-  @Builder
-  pickerBuilder() {
-    SheetPicker({
-      config: this.picker,
-      close: (): void => {
-        this.showPicker = false
       }
     })
   }

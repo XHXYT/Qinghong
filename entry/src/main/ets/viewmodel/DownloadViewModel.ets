@@ -294,6 +294,67 @@ export class PendingDownload {
     }
   }
 
+  /**
+   * 重命名：同步改名公共目录成品文件与沙箱临时续传文件，并更新记录；
+   * 下载中任务不可重命名（临时文件正被写入）
+   */
+  async renameRecord(record: DownloadRecordInfo, newFileName: string): Promise<boolean> {
+    if (this.activeTasks.has(record.path)) {
+      return false
+    }
+    const name: string = DownloadViewModel.sanitizeFileName(newFileName)
+    if (name === record.fileName) {
+      return true
+    }
+    try {
+      const dir: string = record.path.substring(0, record.path.lastIndexOf('/'))
+      const newPath: string = `${dir}/${name}`
+      if (fileIo.accessSync(record.path)) {
+        fileIo.renameSync(record.path, newPath)
+      }
+      const tmpDir: string = `${_QhState.Context.cacheDir}/download_tmp`
+      const tmpPath: string = `${tmpDir}/${record.fileName}`
+      if (fileIo.accessSync(tmpPath)) {
+        fileIo.renameSync(tmpPath, `${tmpDir}/${name}`)
+      }
+      this.progressOf.delete(record.path)
+      this.speedOf.delete(record.path)
+      this.displayRecvOf.delete(record.path)
+      this.estimatedTotalOf.delete(record.path)
+      this.lastSegDoneOf.delete(record.path)
+      record.fileName = name
+      record.path = newPath
+      if (record.id !== null) {
+        await this.getDB().update(record)
+      }
+      await this.loadAll()
+      return true
+    } catch (e) {
+      logger.error('renameRecord', `${e}`)
+      return false
+    }
+  }
+
+  /** 重新下载：放弃断点从头开始（清理续传锚点后走全新下载管线） */
+  async redownload(record: DownloadRecordInfo): Promise<void> {
+    if (this.activeTasks.has(record.path)) {
+      return
+    }
+    try {
+      record.receivedSize = 0
+      record.segIndex = 0
+      record.totalSize = -1
+      record.status = 'downloading'
+      if (record.id !== null) {
+        await this.getDB().update(record)
+      }
+      await this.loadAll()
+      this.runTask(record.path, record.url, record.isHls, false)
+    } catch (e) {
+      logger.error('redownload', `${e}`)
+    }
+  }
+
   /** 批量：重试所有失败任务 */
   async retryAllFailed(): Promise<void> {
     const failed: DownloadRecordInfo[] =
@@ -599,13 +660,18 @@ export class PendingDownload {
     }
   }
 
-  async deleteRecord(id: number): Promise<void> {
+  /** 删除记录：deleteFile = true 时同时删除公共目录成品文件与沙箱临时续传文件 */
+  async deleteRecord(id: number, deleteFile: boolean = false): Promise<void> {
     const rec: DownloadRecordInfo | undefined =
       this.records.find((r: DownloadRecordInfo): boolean => r.id === id)
     if (rec !== undefined) {
       const task: ActiveTask | undefined = this.activeTasks.get(rec.path)
       if (task !== undefined) {
         task.abort.aborted = true
+      }
+      if (deleteFile) {
+        DownloadViewModel.removeTmp(rec.path)
+        DownloadViewModel.removeTmp(`${_QhState.Context.cacheDir}/download_tmp/${rec.fileName}`)
       }
       this.progressOf.delete(rec.path)
       this.speedOf.delete(rec.path)

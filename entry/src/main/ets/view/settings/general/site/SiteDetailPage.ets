@@ -2,7 +2,7 @@ import { NaviContainer, NaviBarButton } from '../../../../components/NaviContain
 import { QhState } from '../../../../entryability/AppState';
 import { CustomItemInfo, ItemActionType, ContextMenuItem } from '../../../../common/entity/CusItemInfo';
 import { CustomListItem } from '../../../../components/CusItemBuilder';
-import { PickerConfig, PickerOption, pickerSheetHeight, SheetPicker } from '../../../../components/SheetPicker';
+import { PickerOption, openGlobalPicker } from '../../../../components/SheetPicker';
 import { toastUtil } from '../../../../common/utils/ui/ToastUtils';
 import { ResourceUtils } from '../../../../common/utils/app/ResourceUtil';
 import { ColorUtils } from '../../../../common/utils/ui/ColorUtils';
@@ -45,10 +45,8 @@ struct SiteDetailPage {
   @Local enabledItem: CustomItemInfo = new CustomItemInfo({ id: 'site_enabled', type: ItemActionType.TOGGLE })
   @Local fontFollowGlobal: boolean = true
   @Local fontSizeCustom: number = 100
+  /** 字体大小半模态（各单项选择器走全局选择器） */
   @Local showSheet: boolean = false
-  @Local sheetMode: string = ''
-  @Local picker: PickerConfig = new PickerConfig()
-  @Local pickerHeight: number = 0
 
   /** 行组件缓存（key → CustomItemInfo，@Trace 原地更新，规避 keyed Repeat 不刷新问题） */
   private itemCache: Map<string, CustomItemInfo> = new Map()
@@ -237,22 +235,16 @@ struct SiteDetailPage {
     for (const opt of opts) {
       options.push(new PickerOption(opt.value, opt.label))
     }
-    this.picker.title = cfg.title
-    this.picker.options = options
-    this.picker.selected = o !== null ? o.value : SiteSettingsViewModel.getDefault(cfg.key)
-    this.picker.onSelect = (val: string): void => {
-      siteSettingsVM.setOverride(this.site, cfg.key, val).then((): void => {
-        this.load()
+    openGlobalPicker(cfg.title, options, o !== null ? o.value : SiteSettingsViewModel.getDefault(cfg.key),
+      (val: string): void => {
+        siteSettingsVM.setOverride(this.site, cfg.key, val).then((): void => {
+          this.load()
+        })
       })
-    }
-    this.pickerHeight = pickerSheetHeight(options.length)
-    this.sheetMode = 'picker'
-    this.showSheet = true
   }
 
   private openFontSheet(): void {
     this.syncFontSize()
-    this.sheetMode = 'font'
     this.showSheet = true
   }
 
@@ -349,9 +341,9 @@ struct SiteDetailPage {
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
     .padding({ left: 16, right: 16 })
-    .bindSheet(this.showSheet!!, this.sheetBuilder(), {
+    .bindSheet(this.showSheet!!, this.fontSizeSheet(), {
       preferType: SheetType.CENTER,
-      height: this.sheetMode === 'font' ? SheetSize.FIT_CONTENT : this.pickerHeight,
+      height: SheetSize.FIT_CONTENT,
       dragBar: true,
       showClose: false,
       backgroundColor: $r('sys.color.comp_background_primary'),
@@ -359,20 +351,6 @@ struct SiteDetailPage {
         this.showSheet = false
       }
     })
-  }
-
-  @Builder
-  sheetBuilder() {
-    if (this.sheetMode === 'font') {
-      this.fontSizeSheet()
-    } else {
-      SheetPicker({
-        config: this.picker,
-        close: (): void => {
-          this.showSheet = false
-        }
-      })
-    }
   }
 
   /** 字体大小专属半模态：跟随全局开关 + 自定义滑条 + 效果预览（跟随全局时下方置灰、滑块停在全局生效值） */

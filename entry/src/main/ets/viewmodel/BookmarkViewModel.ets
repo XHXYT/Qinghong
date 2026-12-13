@@ -11,6 +11,8 @@ export class BookmarkViewModel {
   @Trace bookmarks: BookmarkInfo[] = []
   @Trace quickLinks: BookmarkInfo[] = []
   @Trace isLoading: boolean = false
+  /** 书签模式主页当前层级文件夹路径（'' = 根） */
+  @Trace homeFolder: string = ''
 
   private db: BookmarkDao | null = null
 
@@ -22,6 +24,16 @@ export class BookmarkViewModel {
       this.db = new BookmarkDao(_QhState.Context)
     }
     return this.db
+  }
+
+  /** 书签模式主页返回上级：文件夹内回退一级并返回 true（根级返回 false 不拦截） */
+  homeFolderBack(): boolean {
+    if (this.homeFolder === '') {
+      return false
+    }
+    const idx: number = this.homeFolder.lastIndexOf('/')
+    this.homeFolder = idx > 0 ? this.homeFolder.substring(0, idx) : ''
+    return true
   }
 
   async loadAll(): Promise<void> {

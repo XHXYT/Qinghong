@@ -56,7 +56,7 @@ export class SettingsUtils {
       ? window.Orientation.PORTRAIT
       : (appSettings.screen_orientation === 'landscape'
         ? window.Orientation.LANDSCAPE
-        : window.Orientation.AUTO_ROTATION)
+        : window.Orientation.AUTO_ROTATION_RESTRICTED)
     win.setPreferredOrientation(orientation).then((): void => {
       logger.info('Orientation', `屏幕方向已设置为: ${appSettings.screen_orientation}`)
     }).catch((err: BusinessError): void => {

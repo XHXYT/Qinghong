@@ -1,4 +1,5 @@
 import { QhState } from '../entryability/AppState';
+import { GlobalSheetOptions, globalSheetVM, SHEET_ID_PICKER } from '../common/utils/ui/GlobalSheet';
 
 /**
  * 底部半模态单选选择器的选项
@@ -31,6 +32,23 @@ export class PickerConfig {
  */
 export function pickerSheetHeight(optionCount: number): number {
   return 24 + 48 + Math.min(optionCount, 10) * 52 + 12;
+}
+
+/** 全局选择器配置单例（内容经 GlobalSheet 宿主 Index 根 bindSheet 渲染） */
+export const globalPickerConfig: PickerConfig = new PickerConfig()
+
+/**
+ * 全局半模态单选选择器：任意页面调用，内容统一挂在 Index 根节点 bindSheet（永不卸载）。
+ * 每次打开全量填充配置（全局单例会被多处复用，不可沿用上次内容）
+ */
+export function openGlobalPicker(title: ResourceStr, options: PickerOption[], selected: string,
+  onSelect: (v: string) => void): void {
+  globalPickerConfig.title = title
+  globalPickerConfig.options = options
+  globalPickerConfig.selected = selected
+  globalPickerConfig.onSelect = onSelect
+  globalSheetVM.open(SHEET_ID_PICKER,
+    new GlobalSheetOptions(pickerSheetHeight(options.length), SheetType.CENTER))
 }
 
 /**

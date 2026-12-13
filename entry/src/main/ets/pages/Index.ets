@@ -19,6 +19,7 @@ import { MenuSheetHost } from '../components/browser/MenuSheetHost';
 import { TabBar } from '../components/browser/TabBar';
 import { BookmarkBar } from '../components/browser/BookmarkBar';
 import { BookmarkFolderMenu } from '../components/browser/BookmarkFolderMenu';
+import { bookmarkVM } from '../viewmodel/BookmarkViewModel';
 import { ActionBarColor } from '../common/utils/ui/ActionBarColor';
 import { volumeKeyPaging } from '../common/utils/ui/VolumeKeyPaging';
 import { kbShortcutDispatch } from '../common/utils/ui/KbShortcutDispatch';
@@ -42,9 +43,10 @@ import { ExtPopupView } from '../components/extension/ExtPopupView';
 import { extensionVM } from '../viewmodel/ExtensionViewModel';
 import { DevToolsDock } from '../components/browser/DevToolsDock';
 import { devtoolsVM } from '../common/utils/DevTools';
-import { globalSheetVM, SHEET_ID_BOOKMARK_EDITOR, SHEET_ID_SNIFF_PANEL, SHEET_ID_EXT_POPUP } from '../common/utils/ui/GlobalSheet';
+import { globalSheetVM, SHEET_ID_BOOKMARK_EDITOR, SHEET_ID_SNIFF_PANEL, SHEET_ID_EXT_POPUP, SHEET_ID_PICKER } from '../common/utils/ui/GlobalSheet';
 import { BookmarkEditor } from '../components/browser/BookmarkEditor';
 import { ResourceSniffPanel } from '../components/browser/ResourceSniffPanel';
+import { globalPickerConfig, SheetPicker } from '../components/SheetPicker';
 
 /** 全局半模态内容：书签添加/编辑器 */
 @Builder
@@ -66,6 +68,17 @@ function GlobalExtPopupSheet() {
   }
 }
 
+/** 全局半模态内容：单选选择器（设置页/菜单共用） */
+@Builder
+function GlobalPickerSheet() {
+  SheetPicker({
+    config: globalPickerConfig,
+    close: (): void => {
+      globalSheetVM.close()
+    }
+  })
+}
+
 @Entry
 @ComponentV2
 struct Index {
@@ -83,6 +96,7 @@ struct Index {
     globalSheetVM.register(SHEET_ID_BOOKMARK_EDITOR, wrapBuilder(GlobalBookmarkEditorSheet))
     globalSheetVM.register(SHEET_ID_SNIFF_PANEL, wrapBuilder(GlobalSniffPanelSheet))
     globalSheetVM.register(SHEET_ID_EXT_POPUP, wrapBuilder(GlobalExtPopupSheet))
+    globalSheetVM.register(SHEET_ID_PICKER, wrapBuilder(GlobalPickerSheet))
     globalSheetVM.onVisibilityChanged = (open: boolean): void => {
       this.globalSheetVisible = open
     }
@@ -190,6 +204,12 @@ struct Index {
     }
     if (this.inspectorVisible()) {
       inspectorVM.handleBack()
+      return true
+    }
+    // 书签模式主页：文件夹内返回先逐级回退（根级不拦截）
+    const bkHomeTab = tabsVM.activeTab
+    if (bkHomeTab !== null && bkHomeTab.isHome && appSettings.home_page_mode === 'bookmarks' &&
+      bookmarkVM.homeFolderBack()) {
       return true
     }
     return browserVM.goBack()
@@ -454,9 +474,10 @@ struct Index {
       onHome ? KeyboardAvoidMode.NONE : this.savedAvoidMode)
   }
 
-  /** HTML 主页沉浸：活动标签为 HTML 主页时网页全屏铺底渲染 */
+  /** HTML 主页沉浸：活动标签为 HTML 主页时网页全屏铺底渲染（仅默认主页模式；书签/空白模式不走 HTML 层） */
   private htmlHomeFull(): boolean {
     return this.homeImmersive() && appSettings.isHomeHtmlMode()
+      && appSettings.home_page_mode === 'default'
   }
 
   /** 标签挂载区：全部标签常驻挂载，活动标签置顶 */
@@ -624,7 +645,7 @@ struct Index {
             .height('100%')
             .backgroundColor($r('app.color.background_color_accent'))
         } else if (appSettings.home_page_mode === 'bookmarks') {
-          HomeBookmarksView()
+          HomeBookmarksView({ immersive: this.homeImmersive() })
         } else if (appSettings.isHomeHtmlMode()) {
           // HTML 主页：沉浸时由 Index 全屏层渲染，此处透明占位
           if (!this.htmlHomeFull()) {
@@ -683,7 +704,8 @@ struct Index {
           ExtBackgroundHosts()
         }
         // 主页沉浸背景层：原生主页背景延伸至状态栏与底部操作栏/小白条区域
-        if (this.homeImmersive() && !appSettings.isHomeHtmlMode()) {
+        // （HTML 主页沉浸时由网页铺底替代；书签模式即使默认主页配了 HTML 定制也渲染壁纸层）
+        if (this.homeImmersive() && !this.htmlHomeFull()) {
           HomeBgLayer()
         }
         // HTML 主页沉浸层：网页全屏铺底渲染，延伸至状态栏与底部操作栏/小白条区域
@@ -807,17 +829,27 @@ struct Index {
               if (this.showAssistantButton()) {
                 Row() {
                   Blank()
-                  Row() {
+                  Stack() {
+                    // 球面顶光高光：左上受光渐变，营造立体球感
+                    Column()
+                      .width('100%')
+                      .height('100%')
+                      .radialGradient({
+                        center: [15, 13],
+                        radius: 30,
+                        colors: [['rgba(255,255,255,0.35)', 0], ['rgba(255,255,255,0)', 0.65]]
+                      })
                     SymbolGlyph($r('sys.symbol.music_note_circle'))
                       .fontSize(20)
                       .fontColor([Color.White])
                   }
                   .width(44)
                   .height(44)
-                  .justifyContent(FlexAlign.Center)
-                  .backgroundColor(QhState.currentThemeColor)
                   .borderRadius(22)
-                  .shadow({ radius: 12, color: 'rgba(0,0,0,0.2)', offsetY: 2 })
+                  .backgroundColor(QhState.currentThemeColor)
+                  .border({ width: 1, color: 'rgba(255,255,255,0.2)' })
+                  // 右下投影：与左上顶光呼应（光从左上来），有光感也有下坠重量
+                  .shadow({ radius: 24, color: 'rgba(0,0,0,0.3)', offsetX: 8, offsetY: 10 })
                   .margin({ right: 16, bottom: 14 })
                   .onClick(() => {
                     assistantVM.openMenu()

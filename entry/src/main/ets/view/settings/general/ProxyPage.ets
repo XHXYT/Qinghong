@@ -6,7 +6,7 @@ import { SiteSettingsViewModel, siteSettingsVM } from '../../../viewmodel/SiteSe
 import { ProxyUtils, SITE_PROXY_KEY } from '../../../common/utils/network/ProxyUtils';
 import { CustomItemInfo, ItemActionType } from '../../../common/entity/CusItemInfo';
 import { CustomListItem } from '../../../components/CusItemBuilder';
-import { PickerConfig, PickerOption, pickerSheetHeight, SheetPicker } from '../../../components/SheetPicker';
+import { PickerOption, openGlobalPicker } from '../../../components/SheetPicker';
 import { buildDialogButtons } from '../../../components/dialog/AppContentDialog';
 import { toastUtil } from '../../../common/utils/ui/ToastUtils';
 import { ApiCompat } from '../../../common/utils/app/ApiCompat';
@@ -26,10 +26,6 @@ struct ProxyPage {
   @Local serverItem: CustomItemInfo = new CustomItemInfo({ id: 'proxy_server', type: ItemActionType.TEXT })
   @Local portItem: CustomItemInfo = new CustomItemInfo({ id: 'proxy_port', type: ItemActionType.TEXT })
   @Local scopeItem: CustomItemInfo = new CustomItemInfo({ id: 'proxy_scope', type: ItemActionType.ROUTER })
-
-  @Local showTypePicker: boolean = false
-  @Local picker: PickerConfig = new PickerConfig()
-  @Local pickerHeight: number = pickerSheetHeight(2)
 
   @Local overrides: SiteSettingInfo[] = []
   @Local serverInput: string = ''
@@ -162,24 +158,21 @@ struct ProxyPage {
   }
 
   private openTypePicker(): void {
-    const options: PickerOption[] = [
-      new PickerOption('http', $r('app.string.proxy_type_http')),
-      new PickerOption('socks', $r('app.string.proxy_type_socks'))
-    ]
-    this.picker.title = $r('app.string.proxy_type')
-    this.picker.options = options
-    this.picker.selected = appSettings.proxy_type
-    this.picker.onSelect = (v: string): void => {
-      appSettings.proxy_type = v
-      this.syncItemStates()
-      ProxyUtils.apply()
-      // 低版本系统无 SOCKS5 原生 http 能力：网页代理正常，原生下载将直连，提示用户知晓
-      if (v === 'socks' && !ApiCompat.socks5HttpProxy()) {
-        toastUtil.showToast({ message: $r('app.string.proxy_socks_download_direct') })
-      }
-    }
-    this.pickerHeight = pickerSheetHeight(options.length)
-    this.showTypePicker = true
+    openGlobalPicker($r('app.string.proxy_type'),
+      [
+        new PickerOption('http', $r('app.string.proxy_type_http')),
+        new PickerOption('socks', $r('app.string.proxy_type_socks'))
+      ],
+      appSettings.proxy_type,
+      (v: string): void => {
+        appSettings.proxy_type = v
+        this.syncItemStates()
+        ProxyUtils.apply()
+        // 低版本系统无 SOCKS5 原生 http 能力：网页代理正常，原生下载将直连，提示用户知晓
+        if (v === 'socks' && !ApiCompat.socks5HttpProxy()) {
+          toastUtil.showToast({ message: $r('app.string.proxy_socks_download_direct') })
+        }
+      })
   }
 
   build() {
@@ -284,16 +277,6 @@ struct ProxyPage {
     .edgeEffect(EdgeEffect.Spring)
     .contentEndOffset(QhState.bottomRectHeight)
     .padding({ left: 16, right: 16 })
-    .bindSheet(this.showTypePicker!!, this.typePickerBuilder(), {
-      preferType: SheetType.CENTER,
-      height: this.pickerHeight,
-      dragBar: true,
-      showClose: false,
-      backgroundColor: $r('sys.color.comp_background_primary'),
-      onDisappear: (): void => {
-        this.showTypePicker = false
-      }
-    })
   }
 
   @Builder
@@ -321,15 +304,5 @@ struct ProxyPage {
         })
     }
     .width('100%')
-  }
-
-  @Builder
-  typePickerBuilder() {
-    SheetPicker({
-      config: this.picker,
-      close: (): void => {
-        this.showTypePicker = false
-      }
-    })
   }
 }

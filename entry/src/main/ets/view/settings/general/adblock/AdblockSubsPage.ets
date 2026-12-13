@@ -6,7 +6,7 @@ import { adBlockEngine } from '../../../../common/utils/adblock/AdBlockEngine';
 import { AdBlockSubscription, AdBlockSubsStore, adBlockSubsStore } from '../../../../common/utils/adblock/AdBlockSubs';
 import { CustomItemInfo, ItemActionType, ContextMenuItem } from '../../../../common/entity/CusItemInfo';
 import { CustomListItem } from '../../../../components/CusItemBuilder';
-import { PickerConfig, PickerOption, pickerSheetHeight, SheetPicker } from '../../../../components/SheetPicker';
+import { PickerOption, openGlobalPicker } from '../../../../components/SheetPicker';
 import { buildDialogButtons } from '../../../../components/dialog/AppContentDialog';
 import { toastUtil } from '../../../../common/utils/ui/ToastUtils';
 import { ResourceUtils } from '../../../../common/utils/app/ResourceUtil';
@@ -20,9 +20,6 @@ export function SettingsAdblockSubsBuilder() {
 struct AdblockSubsPage {
 
   @Local intervalItem: CustomItemInfo = new CustomItemInfo({ id: 'subs_interval', type: ItemActionType.TEXT })
-  @Local showPicker: boolean = false
-  @Local picker: PickerConfig = new PickerConfig()
-  @Local pickerHeight: number = pickerSheetHeight(5)
   @Local subDialogTitle: ResourceStr = $r('app.string.ad_block_subs_add_title')
   @Local subDialogAction: ResourceStr = $r('app.string.ad_block_subs_add')
   @Local subName: string = ''
@@ -39,19 +36,6 @@ struct AdblockSubsPage {
     this.intervalItem.title = $r('app.string.ad_block_subs_auto_update')
     this.intervalItem.onChange = (v: string | boolean | number): void => {
       this.openIntervalPicker()
-    }
-    this.picker.title = $r('app.string.ad_block_subs_auto_update')
-    this.picker.options = [
-      new PickerOption('manual', $r('app.string.ad_block_subs_interval_manual')),
-      new PickerOption('12h', $r('app.string.ad_block_subs_interval_12h')),
-      new PickerOption('daily', $r('app.string.ad_block_subs_interval_daily')),
-      new PickerOption('weekly', $r('app.string.ad_block_subs_interval_weekly')),
-      new PickerOption('monthly', $r('app.string.ad_block_subs_interval_monthly'))
-    ]
-    this.picker.selected = adBlockSubsStore.interval
-    this.picker.onSelect = (v: string): void => {
-      adBlockSubsStore.setInterval(v)
-      this.refreshIntervalItem()
     }
     // 添加/编辑共用弹窗
     this.subDialog = new CustomDialogController({
@@ -165,8 +149,19 @@ struct AdblockSubsPage {
   }
 
   private openIntervalPicker(): void {
-    this.picker.selected = adBlockSubsStore.interval
-    this.showPicker = true
+    openGlobalPicker($r('app.string.ad_block_subs_auto_update'),
+      [
+        new PickerOption('manual', $r('app.string.ad_block_subs_interval_manual')),
+        new PickerOption('12h', $r('app.string.ad_block_subs_interval_12h')),
+        new PickerOption('daily', $r('app.string.ad_block_subs_interval_daily')),
+        new PickerOption('weekly', $r('app.string.ad_block_subs_interval_weekly')),
+        new PickerOption('monthly', $r('app.string.ad_block_subs_interval_monthly'))
+      ],
+      adBlockSubsStore.interval,
+      (v: string): void => {
+        adBlockSubsStore.setInterval(v)
+        this.refreshIntervalItem()
+      })
   }
 
   /** 打开添加订阅弹窗 */
@@ -393,16 +388,6 @@ struct AdblockSubsPage {
     .edgeEffect(EdgeEffect.Spring)
     .contentEndOffset(QhState.bottomRectHeight)
     .padding({ left: 16, right: 16 })
-    .bindSheet(this.showPicker!!, this.pickerBuilder(), {
-      preferType: SheetType.CENTER,
-      height: this.pickerHeight,
-      dragBar: true,
-      showClose: false,
-      backgroundColor: $r('sys.color.comp_background_primary'),
-      onDisappear: (): void => {
-        this.showPicker = false
-      }
-    })
   }
 
   @Builder
@@ -441,16 +426,6 @@ struct AdblockSubsPage {
     .backgroundColor('#E84026')
     .onClick(() => {
       this.confirmDelete(sub)
-    })
-  }
-
-  @Builder
-  pickerBuilder() {
-    SheetPicker({
-      config: this.picker,
-      close: (): void => {
-        this.showPicker = false
-      }
     })
   }
 }

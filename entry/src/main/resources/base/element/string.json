@@ -317,6 +317,78 @@
       "value": "暂无下载记录"
     },
     {
+      "name": "download_search_hint",
+      "value": "搜索下载文件"
+    },
+    {
+      "name": "download_no_match",
+      "value": "没有匹配的下载任务"
+    },
+    {
+      "name": "download_tab_all",
+      "value": "全部"
+    },
+    {
+      "name": "download_switch_category",
+      "value": "切换分类模式"
+    },
+    {
+      "name": "download_cat_doc",
+      "value": "文档"
+    },
+    {
+      "name": "download_cat_archive",
+      "value": "压缩包"
+    },
+    {
+      "name": "download_cat_install",
+      "value": "安装包"
+    },
+    {
+      "name": "download_cat_image",
+      "value": "图片"
+    },
+    {
+      "name": "download_cat_video",
+      "value": "视频"
+    },
+    {
+      "name": "download_cat_audio",
+      "value": "音频"
+    },
+    {
+      "name": "download_cat_other",
+      "value": "其它"
+    },
+    {
+      "name": "download_delete_with_file",
+      "value": "删除任务及对应文件"
+    },
+    {
+      "name": "download_delete_task_only",
+      "value": "仅删除任务"
+    },
+    {
+      "name": "download_menu_rename",
+      "value": "重命名"
+    },
+    {
+      "name": "download_rename_failed",
+      "value": "重命名失败"
+    },
+    {
+      "name": "download_menu_redownload",
+      "value": "重新下载"
+    },
+    {
+      "name": "download_menu_copy_link",
+      "value": "复制下载链接"
+    },
+    {
+      "name": "download_file_missing",
+      "value": "文件不存在"
+    },
+    {
       "name": "status_downloading",
       "value": "下载中"
     },

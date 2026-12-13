@@ -2,7 +2,7 @@ import { SettingsScaffold, SettingsSection } from '../../../components/SettingsS
 import { QhState } from '../../../entryability/AppState';
 import { appSettings } from '../../../common/entity/SettingsModel';
 import { CustomItemInfo, ItemActionType } from '../../../common/entity/CusItemInfo';
-import { PickerConfig, PickerOption, pickerSheetHeight, SheetPicker } from '../../../components/SheetPicker';
+import { PickerOption, openGlobalPicker } from '../../../components/SheetPicker';
 import { toastUtil } from '../../../common/utils/ui/ToastUtils';
 import { PublicDownloadDir } from '../../../common/utils/download/PublicDownloadDir';
 
@@ -36,9 +36,6 @@ export function DownloadSettingsBuilder() {
 struct DownloadSettingsPage {
 
   @Local groups: SettingsSection[] = []
-  @Local picker: PickerConfig = new PickerConfig()
-  @Local showPicker: boolean = false
-  @Local pickerHeight: number = pickerSheetHeight(3)
 
   aboutToAppear(): void {
     this.buildItems()
@@ -123,49 +120,13 @@ struct DownloadSettingsPage {
 
   private openPicker(title: ResourceStr, options: PickerOption[], selected: string,
     onSelect: (v: string) => void): void {
-    this.picker.title = title
-    this.picker.options = options
-    this.picker.selected = selected
-    this.picker.onSelect = onSelect
-    this.pickerHeight = pickerSheetHeight(options.length)
-    this.showPicker = true
+    openGlobalPicker(title, options, selected, onSelect)
   }
 
   build() {
     SettingsScaffold({
       title: $r('app.string.download_settings'),
-      sections: this.groups,
-      footer: (): void => {
-        this.pageFooter()
-      }
-    })
-  }
-
-  /** 列表末尾锚点：挂载选择器 bindSheet */
-  @Builder
-  pageFooter() {
-    Row()
-      .height(1)
-      .width('100%')
-      .bindSheet(this.showPicker!!, this.pickerBuilder(), {
-        preferType: SheetType.CENTER,
-        height: this.pickerHeight,
-        dragBar: true,
-        showClose: false,
-        backgroundColor: $r('sys.color.comp_background_primary'),
-        onDisappear: (): void => {
-          this.showPicker = false
-        }
-      })
-  }
-
-  @Builder
-  pickerBuilder() {
-    SheetPicker({
-      config: this.picker,
-      close: (): void => {
-        this.showPicker = false
-      }
+      sections: this.groups
     })
   }
 }

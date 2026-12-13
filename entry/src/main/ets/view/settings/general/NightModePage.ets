@@ -2,7 +2,7 @@ import { ConfigurationConstant } from '@kit.AbilityKit';
 import { SettingsScaffold, SettingsSection } from '../../../components/SettingsScaffold';
 import { appSettings, UISettings } from '../../../common/entity/SettingsModel';
 import { CustomItemInfo, ItemActionType } from '../../../common/entity/CusItemInfo';
-import { PickerConfig, PickerOption, pickerSheetHeight, SheetPicker } from '../../../components/SheetPicker';
+import { PickerOption, openGlobalPicker } from '../../../components/SheetPicker';
 import { SettingsUtils } from '../../../common/utils/app/SettingsUtils';
 import { ResourceUtils } from '../../../common/utils/app/ResourceUtil';
 
@@ -46,10 +46,8 @@ export function SettingsNightModeBuilder() {
 struct NightModePage {
 
   @Local groups: SettingsSection[] = []
-  @Local picker: PickerConfig = new PickerConfig()
-  /** 半模态类型 'theme' 主题选择器 | 'mask' 蒙版滤镜配置 */
-  @Local sheetType: string = ''
-  @Local showSheet: boolean = false
+  /** 蒙版滤镜配置半模态（主题选择器走全局选择器） */
+  @Local showMaskSheet: boolean = false
 
   aboutToAppear(): void {
     this.buildItems()
@@ -93,8 +91,7 @@ struct NightModePage {
     const gWeb = new SettingsSection('web', $r('app.string.night_group_web'))
     gWeb.items.push(this.textItem('night_mask', $r('app.string.night_mask_filter'),
       $r('app.string.night_mask_filter_desc'), this.maskSummary(), (): void => {
-        this.sheetType = 'mask'
-        this.showSheet = true
+        this.showMaskSheet = true
       }))
     gWeb.items.push(new CustomItemInfo({
       id: 'force_dark_web',
@@ -112,19 +109,17 @@ struct NightModePage {
   }
 
   private openThemePicker(): void {
-    this.picker.title = $r('app.string.night_theme_mode')
-    this.picker.options = [
-      new PickerOption('system', $r('app.string.night_theme_follow_system')),
-      new PickerOption('light', $r('app.string.night_theme_light')),
-      new PickerOption('dark', $r('app.string.night_theme_dark'))
-    ]
-    this.picker.selected = themeModeKey(UISettings.color_mode)
-    this.picker.onSelect = (v: string): void => {
-      applyThemeMode(v)
-      this.setItemValue('theme_mode', ResourceUtils.getString(themeModeLabel(UISettings.color_mode)))
-    }
-    this.sheetType = 'theme'
-    this.showSheet = true
+    openGlobalPicker($r('app.string.night_theme_mode'),
+      [
+        new PickerOption('system', $r('app.string.night_theme_follow_system')),
+        new PickerOption('light', $r('app.string.night_theme_light')),
+        new PickerOption('dark', $r('app.string.night_theme_dark'))
+      ],
+      themeModeKey(UISettings.color_mode),
+      (v: string): void => {
+        applyThemeMode(v)
+        this.setItemValue('theme_mode', ResourceUtils.getString(themeModeLabel(UISettings.color_mode)))
+      })
   }
 
   private maskSummary(): string {
@@ -147,39 +142,23 @@ struct NightModePage {
     })
   }
 
-  /** 列表末尾锚点：挂载半模态 bindSheet */
+  /** 列表末尾锚点：挂载蒙版配置半模态 bindSheet */
   @Builder
   pageFooter() {
     Row()
       .height(1)
       .width('100%')
-      .bindSheet(this.showSheet!!, this.sheetContent(), {
+      .bindSheet(this.showMaskSheet!!, this.maskSheetBody(), {
         preferType: SheetType.CENTER,
-        height: this.sheetType === 'mask' ? 500 : pickerSheetHeight(3),
+        height: 500,
         dragBar: true,
         showClose: false,
         backgroundColor: $r('sys.color.comp_background_primary'),
         onDisappear: (): void => {
-          this.showSheet = false
-          if (this.sheetType === 'mask') {
-            this.setItemValue('night_mask', this.maskSummary())
-          }
+          this.showMaskSheet = false
+          this.setItemValue('night_mask', this.maskSummary())
         }
       })
-  }
-
-  @Builder
-  sheetContent() {
-    if (this.sheetType === 'theme') {
-      SheetPicker({
-        config: this.picker,
-        close: (): void => {
-          this.showSheet = false
-        }
-      })
-    } else if (this.sheetType === 'mask') {
-      this.maskSheetBody()
-    }
   }
 
   @Builder

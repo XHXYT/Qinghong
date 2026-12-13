@@ -1,7 +1,7 @@
 import { SettingsScaffold, SettingsSection } from '../../../components/SettingsScaffold';
 import { UISettings, appSettings } from '../../../common/entity/SettingsModel';
 import { CustomItemInfo, ItemActionType } from '../../../common/entity/CusItemInfo';
-import { PickerConfig, PickerOption, pickerSheetHeight, SheetPicker } from '../../../components/SheetPicker';
+import { PickerOption, openGlobalPicker } from '../../../components/SheetPicker';
 import { ResourceUtils } from '../../../common/utils/app/ResourceUtil';
 import { toastUtil } from '../../../common/utils/ui/ToastUtils';
 import { StatusBarSync } from '../../../common/utils/ui/StatusBarSync';
@@ -49,9 +49,6 @@ function contentLabel(v: string): ResourceStr {
 struct ToolbarSettingsPage {
 
   @Local sections: SettingsSection[] = []
-  @Local picker: PickerConfig = new PickerConfig()
-  @Local showPicker: boolean = false
-  @Local pickerHeight: number = pickerSheetHeight(2)
 
   /** 列表行持久化实例：Repeat 按 id 做 key diff，同 key 换新对象不会刷新，必须原地更新 */
   private section: SettingsSection = new SettingsSection('toolbar_items')
@@ -189,51 +186,45 @@ struct ToolbarSettingsPage {
   }
 
   private openLayoutPicker(): void {
-    this.picker.title = $r('app.string.app_layout')
-    this.picker.options = [
-      new PickerOption('traditional', $r('app.string.layout_traditional')),
-      new PickerOption('top', $r('app.string.layout_toolbar_top')),
-      new PickerOption('bottom', $r('app.string.layout_toolbar_bottom')),
-      new PickerOption('bottom_double', $r('app.string.layout_bottom_double'))
-    ]
-    this.picker.selected = UISettings.app_layout
-    this.picker.onSelect = (v: string): void => {
-      this.applyLayout(v)
-    }
-    this.pickerHeight = pickerSheetHeight(this.picker.options.length)
-    this.showPicker = true
+    openGlobalPicker($r('app.string.app_layout'),
+      [
+        new PickerOption('traditional', $r('app.string.layout_traditional')),
+        new PickerOption('top', $r('app.string.layout_toolbar_top')),
+        new PickerOption('bottom', $r('app.string.layout_toolbar_bottom')),
+        new PickerOption('bottom_double', $r('app.string.layout_bottom_double'))
+      ],
+      UISettings.app_layout,
+      (v: string): void => {
+        this.applyLayout(v)
+      })
   }
 
   private openHidePicker(): void {
-    this.picker.title = $r('app.string.auto_hide_action_bar')
-    this.picker.options = [
-      new PickerOption('always', $r('app.string.auto_hide_always')),
-      new PickerOption('slide', $r('app.string.auto_hide_slide')),
-      new PickerOption('tap', $r('app.string.auto_hide_tap'))
-    ]
-    this.picker.selected = UISettings.auto_hide_action_bar
-    this.picker.onSelect = (v: string): void => {
-      UISettings.auto_hide_action_bar = v
-      this.autoHideItem.value = ResourceUtils.getString(hideLabel(v))
-    }
-    this.pickerHeight = pickerSheetHeight(this.picker.options.length)
-    this.showPicker = true
+    openGlobalPicker($r('app.string.auto_hide_action_bar'),
+      [
+        new PickerOption('always', $r('app.string.auto_hide_always')),
+        new PickerOption('slide', $r('app.string.auto_hide_slide')),
+        new PickerOption('tap', $r('app.string.auto_hide_tap'))
+      ],
+      UISettings.auto_hide_action_bar,
+      (v: string): void => {
+        UISettings.auto_hide_action_bar = v
+        this.autoHideItem.value = ResourceUtils.getString(hideLabel(v))
+      })
   }
 
   private openContentPicker(): void {
-    this.picker.title = $r('app.string.address_bar_content')
-    this.picker.options = [
-      new PickerOption('domain', $r('app.string.address_content_domain')),
-      new PickerOption('url', $r('app.string.address_content_url')),
-      new PickerOption('title', $r('app.string.address_content_title'))
-    ]
-    this.picker.selected = UISettings.address_bar_content
-    this.picker.onSelect = (v: string): void => {
-      UISettings.address_bar_content = v
-      this.addressContentItem.value = ResourceUtils.getString(contentLabel(v))
-    }
-    this.pickerHeight = pickerSheetHeight(this.picker.options.length)
-    this.showPicker = true
+    openGlobalPicker($r('app.string.address_bar_content'),
+      [
+        new PickerOption('domain', $r('app.string.address_content_domain')),
+        new PickerOption('url', $r('app.string.address_content_url')),
+        new PickerOption('title', $r('app.string.address_content_title'))
+      ],
+      UISettings.address_bar_content,
+      (v: string): void => {
+        UISettings.address_bar_content = v
+        this.addressContentItem.value = ResourceUtils.getString(contentLabel(v))
+      })
   }
 
   build() {
@@ -244,16 +235,6 @@ struct ToolbarSettingsPage {
         this.previewBox()
       }
     })
-      .bindSheet(this.showPicker!!, this.pickerBuilder(), {
-        preferType: SheetType.CENTER,
-        height: this.pickerHeight,
-        dragBar: true,
-        showClose: false,
-        backgroundColor: $r('sys.color.comp_background_primary'),
-        onDisappear: (): void => {
-          this.showPicker = false
-        }
-      })
   }
 
   /** 布局预览迷你元素（真实图标渲染） */
@@ -529,15 +510,5 @@ struct ToolbarSettingsPage {
     .borderRadius(16)
     .backgroundColor($r('app.color.background_color'))
     .margin({ top: 10 })
-  }
-
-  @Builder
-  pickerBuilder() {
-    SheetPicker({
-      config: this.picker,
-      close: (): void => {
-        this.showPicker = false
-      }
-    })
   }
 }

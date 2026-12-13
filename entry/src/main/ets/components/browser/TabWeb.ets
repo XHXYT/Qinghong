@@ -1906,8 +1906,8 @@ export struct TabWeb {
     if (!(vh > 0)) {
       vh = 780
     }
-    // 高度：贴合内容，超出 Web 可用高度时封顶（内部滚动）
-    const h = Math.min(rowCount * 48, Math.max(vh - 16, 96))
+    // 高度：贴合内容，超过 Web 高度一半时封顶（内部滚动查看更多）
+    const h = Math.min(rowCount * 48, Math.max(Math.floor(vh * 0.5), 96))
     if (!(x > 0)) {
       x = 8
     }

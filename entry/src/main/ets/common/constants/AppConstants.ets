@@ -21,6 +21,9 @@ export class AppConstants {
   static readonly KEY_AD_BLOCK_SUBS_INTERVAL: string = 'ad_block_subs_interval'
   static readonly KEY_AD_BLOCK_SUBS_AUTO_TIME: string = 'ad_block_subs_auto_time'
 
+  /** 下载页分类 tab 模式（首选项键）：status 按状态 / type 按文件类型 */
+  static readonly KEY_DOWNLOAD_CATEGORY_MODE: string = 'download_category_mode'
+
   /** 数据库 */
   static readonly DB_NAME: string = 'qinghong'
 

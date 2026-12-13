@@ -20,6 +20,8 @@ export const SHEET_ID_BOOKMARK_EDITOR: string = 'bookmark_editor'
 export const SHEET_ID_SNIFF_PANEL: string = 'sniff_panel'
 /** 已注册的全局半模态内容 id：扩展 popup 面板 */
 export const SHEET_ID_EXT_POPUP: string = 'ext_popup'
+/** 已注册的全局半模态内容 id：全局单选选择器（设置页共用） */
+export const SHEET_ID_PICKER: string = 'picker'
 
 /** 全局半模态打开参数 */
 export class GlobalSheetOptions {

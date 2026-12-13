@@ -4,7 +4,7 @@ import { appSettings } from '../../../common/entity/SettingsModel';
 import { DnsUtils } from '../../../common/utils/network/DnsUtils';
 import { CustomItemInfo, ItemActionType } from '../../../common/entity/CusItemInfo';
 import { CustomListItem } from '../../../components/CusItemBuilder';
-import { PickerConfig, PickerOption, pickerSheetHeight, SheetPicker } from '../../../components/SheetPicker';
+import { PickerOption, openGlobalPicker } from '../../../components/SheetPicker';
 import { buildDialogButtons } from '../../../components/dialog/AppContentDialog';
 import { toastUtil } from '../../../common/utils/ui/ToastUtils';
 import { ResourceUtils } from '../../../common/utils/app/ResourceUtil';
@@ -23,9 +23,6 @@ struct DnsPage {
   @Local customItem: CustomItemInfo = new CustomItemInfo({ id: 'doh_custom', type: ItemActionType.TEXT })
   @Local hostsItem: CustomItemInfo = new CustomItemInfo({ id: 'hosts_entry', type: ItemActionType.TEXT })
 
-  @Local showProviderPicker: boolean = false
-  @Local picker: PickerConfig = new PickerConfig()
-  @Local pickerHeight: number = pickerSheetHeight(6)
   @Local customUrl: string = ''
 
   private customDialog: CustomDialogController | undefined = undefined
@@ -97,17 +94,13 @@ struct DnsPage {
       options.push(new PickerOption(p.id, p.nameRes))
     }
     options.push(new PickerOption('custom', $r('app.string.dns_provider_custom')))
-    this.picker.title = $r('app.string.dns_provider')
-    this.picker.options = options
-    this.picker.selected = appSettings.dns_doh_provider
-    this.picker.onSelect = (v: string): void => {
-      appSettings.dns_doh_provider = v
-      this.providerItem.value = ResourceUtils.getString(DnsUtils.providerName(v))
-      this.customItem.enabled = v === 'custom'
-      DnsUtils.applyDoh()
-    }
-    this.pickerHeight = pickerSheetHeight(options.length)
-    this.showProviderPicker = true
+    openGlobalPicker($r('app.string.dns_provider'), options, appSettings.dns_doh_provider,
+      (v: string): void => {
+        appSettings.dns_doh_provider = v
+        this.providerItem.value = ResourceUtils.getString(DnsUtils.providerName(v))
+        this.customItem.enabled = v === 'custom'
+        DnsUtils.applyDoh()
+      })
   }
 
   build() {
@@ -182,16 +175,6 @@ struct DnsPage {
     .edgeEffect(EdgeEffect.Spring)
     .contentEndOffset(QhState.bottomRectHeight)
     .padding({ left: 16, right: 16 })
-    .bindSheet(this.showProviderPicker!!, this.providerPickerBuilder(), {
-      preferType: SheetType.CENTER,
-      height: this.pickerHeight,
-      dragBar: true,
-      showClose: false,
-      backgroundColor: $r('sys.color.comp_background_primary'),
-      onDisappear: (): void => {
-        this.showProviderPicker = false
-      }
-    })
   }
 
   @Builder
@@ -205,15 +188,5 @@ struct DnsPage {
         })
     }
     .width('100%')
-  }
-
-  @Builder
-  providerPickerBuilder() {
-    SheetPicker({
-      config: this.picker,
-      close: (): void => {
-        this.showProviderPicker = false
-      }
-    })
   }
 }

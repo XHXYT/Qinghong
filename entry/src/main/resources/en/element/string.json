@@ -317,6 +317,78 @@
       "value": "No downloads yet"
     },
     {
+      "name": "download_search_hint",
+      "value": "Search downloads"
+    },
+    {
+      "name": "download_no_match",
+      "value": "No matching downloads"
+    },
+    {
+      "name": "download_tab_all",
+      "value": "All"
+    },
+    {
+      "name": "download_switch_category",
+      "value": "Switch category mode"
+    },
+    {
+      "name": "download_cat_doc",
+      "value": "Documents"
+    },
+    {
+      "name": "download_cat_archive",
+      "value": "Archives"
+    },
+    {
+      "name": "download_cat_install",
+      "value": "Installers"
+    },
+    {
+      "name": "download_cat_image",
+      "value": "Images"
+    },
+    {
+      "name": "download_cat_video",
+      "value": "Videos"
+    },
+    {
+      "name": "download_cat_audio",
+      "value": "Audio"
+    },
+    {
+      "name": "download_cat_other",
+      "value": "Other"
+    },
+    {
+      "name": "download_delete_with_file",
+      "value": "Delete task and file"
+    },
+    {
+      "name": "download_delete_task_only",
+      "value": "Delete task only"
+    },
+    {
+      "name": "download_menu_rename",
+      "value": "Rename"
+    },
+    {
+      "name": "download_rename_failed",
+      "value": "Rename failed"
+    },
+    {
+      "name": "download_menu_redownload",
+      "value": "Download again"
+    },
+    {
+      "name": "download_menu_copy_link",
+      "value": "Copy download link"
+    },
+    {
+      "name": "download_file_missing",
+      "value": "File not found"
+    },
+    {
       "name": "status_downloading",
       "value": "Downloading"
     },
