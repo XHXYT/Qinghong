@@ -99,6 +99,8 @@
     padding: 0 2px 0 6px;
     box-sizing: border-box;
   }
+  /* Via 多引擎脚本注入自建下拉时原生让位（隐藏），避免搜索栏出现双下拉 */
+  #engine_select.native-engine-yield { display: none !important; }
   /* 隐藏式提交按钮：默认不显示；主题 display:block 复活为圆形箭头（Via 主题 #search_submit 惯例） */
   #search_submit {
     display: none;
@@ -376,6 +378,11 @@
   /* 已注入的 Logo HTML 缓存：内容没变时跳过重注入，避免重推配置时脚本重跑（天气卡等数据丢失） */
   var appliedLogoHtml = '';
   function applyLogo() {
+    /* Logo 变更/切模式前清理注入脚本塞进搜索栏的引擎下拉（多引擎脚本），避免残留 */
+    var stale = el('search_bar').querySelectorAll('select');
+    for (var i = 0; i < stale.length; i++) {
+      if (stale[i].id !== 'engine_select') { stale[i].remove(); }
+    }
     var logo = el('logo');
     logo.style.display = '';
     if (cfg.logoMode === 'image' && cfg.logoImage) {
@@ -593,6 +600,22 @@
     syncSuggestStyle();
     applyLogo();
   };
+
+  /* Via 主页脚本兼容（多引擎脚本）：taghome 等 Logo HTML 脚本可能 createElement('select')
+     自建引擎下拉插进搜索栏；出现外来 select 时原生引擎下拉让位隐藏，
+     并把它挪到 #search_row 最前复刻 Via 左侧布局 */
+  function syncForeignEngineSel() {
+    var sels = el('search_bar').getElementsByTagName('select');
+    var foreign = null;
+    for (var i = 0; i < sels.length; i++) {
+      if (sels[i].id !== 'engine_select') { foreign = sels[i]; break; }
+    }
+    el('engine_select').classList.toggle('native-engine-yield', !!foreign);
+    if (foreign && foreign.parentElement !== el('search_row')) {
+      el('search_row').insertBefore(foreign, el('search_row').firstChild);
+    }
+  }
+  new MutationObserver(syncForeignEngineSel).observe(el('search_bar'), { childList: true, subtree: true });
 
   /* 原生在 document start 注入的预载配置：页面内联脚本执行到此 DOM 已就绪，
      首帧同步渲染最终样式，免去 onPageEnd 后 runJavaScript 触发的二次重绘 */
