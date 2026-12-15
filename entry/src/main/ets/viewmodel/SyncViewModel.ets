@@ -1,5 +1,6 @@
-import { WebDavClient, WebDavConfig, ConnectionTestResult } from '@ya520/webdav';
+import { WebDavClient, WebDavConfig, WebDavResponse, ConnectionTestResult } from '@ya520/webdav';
 import { buffer, util } from '@kit.ArkTS';
+import { fileIo } from '@kit.CoreFileKit';
 import { preferenceUtil } from '../common/utils/storage/PreferenceUtil';
 import { AppConstants } from '../common/constants/AppConstants';
 import { appSettings, UISettings } from '../common/entity/SettingsModel';
@@ -215,6 +216,135 @@ export class SyncViewModel {
     return this.bookmarkDao
   }
 
+  /** 书签自定义图标文件名（如 bm_icon_123.png；'' = 无自定义图标） */
+  private static iconFileNameOf(path: string): string {
+    if (path === '') {
+      return ''
+    }
+    const idx: number = path.lastIndexOf('/')
+    return idx < 0 ? path : path.substring(idx + 1)
+  }
+
+  private localIconDir(): string {
+    return `${_QhState.Context.filesDir}/bookmark_icons`
+  }
+
+  private remoteIconDir(): string {
+    return `${this.remoteDir()}/bookmark_icons`
+  }
+
+  private readFileBytes(path: string): Uint8Array | null {
+    try {
+      const size: number = fileIo.statSync(path).size
+      if (size <= 0) {
+        return null
+      }
+      const buf: ArrayBuffer = new ArrayBuffer(size)
+      const file: fileIo.File = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY)
+      let read: number = 0
+      try {
+        while (read < size) {
+          const n: number = fileIo.readSync(file.fd, buf, { offset: read, length: size - read })
+          if (n <= 0) {
+            break
+          }
+          read += n
+        }
+      } finally {
+        fileIo.closeSync(file)
+      }
+      return new Uint8Array(buf.slice(0, read))
+    } catch (e) {
+      logger.warn('readFileBytes', `${e}`)
+      return null
+    }
+  }
+
+  /**
+   * 上传云端缺失的书签自定义图标（增量：按文件名探测，404 才上传）。
+   * 图标为 256px 封顶 PNG（几 KB～几十 KB），存为云端独立文件，不进 JSON
+   */
+  private async uploadMissingBookmarkIcons(): Promise<void> {
+    const list: BookmarkInfo[] = await this.getDao().queryAll()
+    let pending: number = 0
+    for (const b of list) {
+      const name: string = SyncViewModel.iconFileNameOf(b.icon)
+      if (name !== '' && fileIo.accessSync(b.icon)) {
+        pending++
+      }
+    }
+    if (pending === 0) {
+      return
+    }
+    const client: WebDavClient = this.getClient()
+    try {
+      await client.mkcol(this.remoteIconDir())
+    } catch (e) {
+      logger.warn('mkcol iconDir', `${e}`)
+    }
+    let uploaded: number = 0
+    for (const b of list) {
+      const name: string = SyncViewModel.iconFileNameOf(b.icon)
+      if (name === '' || !fileIo.accessSync(b.icon)) {
+        continue
+      }
+      const remote: string = `${this.remoteIconDir()}/${name}`
+      try {
+        const probe: WebDavResponse = await client.get(remote)
+        if (probe.statusCode !== 404) {
+          continue
+        }
+        const bytes: Uint8Array | null = this.readFileBytes(b.icon)
+        if (bytes === null || bytes.byteLength === 0) {
+          continue
+        }
+        const resp: WebDavResponse =
+          await client.put(remote, bytes.buffer as ArrayBuffer, { 'Content-Type': 'image/png' })
+        if (resp.statusCode === 201 || resp.statusCode === 204) {
+          uploaded++
+        }
+      } catch (e) {
+        logger.warn('uploadIcon', `${name}: ${e}`)
+      }
+    }
+    if (uploaded > 0) {
+      logger.info('uploadIcons', `上传 ${uploaded} 个书签图标`)
+    }
+  }
+
+  /** 拉取云端书签图标到本地目录，返回本地路径（不存在/失败返回 ''） */
+  private async fetchBookmarkIcon(name: string): Promise<string> {
+    // 云端下发的文件名只允许安全字符，防路径穿越
+    if (!/^[A-Za-z0-9_.-]+$/.test(name)) {
+      return ''
+    }
+    const local: string = `${this.localIconDir()}/${name}`
+    if (fileIo.accessSync(local)) {
+      return local
+    }
+    try {
+      const resp: WebDavResponse = await this.getClient().get(`${this.remoteIconDir()}/${name}`)
+      if (resp.statusCode !== 200 || !(resp.data instanceof ArrayBuffer) || resp.data.byteLength === 0) {
+        return ''
+      }
+      if (!fileIo.accessSync(this.localIconDir())) {
+        fileIo.mkdirSync(this.localIconDir())
+      }
+      const bytes: Uint8Array = new Uint8Array(resp.data)
+      const file: fileIo.File = fileIo.openSync(local,
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
+      try {
+        fileIo.writeSync(file.fd, bytes.buffer, { length: bytes.byteLength })
+      } finally {
+        fileIo.closeSync(file)
+      }
+      return local
+    } catch (e) {
+      logger.warn('fetchBookmarkIcon', `${name}: ${e}`)
+      return ''
+    }
+  }
+
   private async bookmarksPayload(): Promise<Record<string, Object>> {
     const list: BookmarkInfo[] = await this.getDao().queryAll()
     const items: Record<string, Object>[] = []
@@ -224,12 +354,14 @@ export class SyncViewModel {
         'url': b.url,
         'isQuick': b.isQuick,
         'orderIndex': b.orderIndex,
-        'createTime': b.createTime
+        'createTime': b.createTime,
+        'folder': b.folder,
+        'iconName': SyncViewModel.iconFileNameOf(b.icon)
       }
       items.push(rec)
     }
     const payload: Record<string, Object> = {
-      'version': 1,
+      'version': 2,
       'syncedAt': new Date().getTime(),
       'items': items
     }
@@ -258,6 +390,11 @@ export class SyncViewModel {
         (rec['orderIndex'] as number) ?? 0,
         (rec['createTime'] as number) ?? new Date().getTime()
       )
+      bm.folder = (rec['folder'] as string) ?? ''
+      const iconName: string = (rec['iconName'] as string) ?? ''
+      if (iconName !== '') {
+        bm.icon = await this.fetchBookmarkIcon(iconName)
+      }
       if (merge) {
         await dao.saveOrUpdate(bm)
       } else {
@@ -299,6 +436,7 @@ export class SyncViewModel {
       await this.ensureRemoteDir()
       if (this.config.syncBookmarks) {
         await this.putJson(this.remoteBookmarks(), await this.bookmarksPayload())
+        await this.uploadMissingBookmarkIcons()
       }
       if (this.config.syncSettings) {
         await this.putJson(this.remoteSettings(), this.settingsPayload())
@@ -340,6 +478,7 @@ export class SyncViewModel {
           await this.applyBookmarksPayload(cloud, true)
         }
         await this.putJson(this.remoteBookmarks(), await this.bookmarksPayload())
+        await this.uploadMissingBookmarkIcons()
       }
       if (this.config.syncSettings) {
         const cloud: Record<string, Object> | null = await this.getJson(this.remoteSettings())
