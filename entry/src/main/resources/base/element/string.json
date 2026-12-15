@@ -3989,6 +3989,7 @@
     { "name": "devtools_no_page", "value": "请先打开一个网页" },
     { "name": "devtools_preparing", "value": "正在准备开发者工具..." },
     { "name": "devtools_no_target", "value": "未找到可调试的页面，请刷新后重试" },
-    { "name": "devtools_start_failed", "value": "开发者工具启动失败" }
+    { "name": "devtools_start_failed", "value": "开发者工具启动失败" },
+    { "name": "exit", "value": "退出" }
   ]
 }

@@ -1613,6 +1613,13 @@ export class MenuViewModel {
           this.menuPageIndex = 1
         }
         return false
+      case 'exit':
+        // 退出浏览器
+        _QhState.Context.terminateSelf()
+          .catch((error: BusinessError): void => {
+            logger.error(`exit app failed: ${error.code} ${error.message}`)
+          })
+        return true
       default:
         toastUtil.showToast({ message: $r('app.string.menu_item_wip') })
         return false

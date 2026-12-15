@@ -3989,6 +3989,7 @@
     { "name": "devtools_no_page", "value": "Open a web page first" },
     { "name": "devtools_preparing", "value": "Preparing DevTools..." },
     { "name": "devtools_no_target", "value": "No debuggable page found, refresh and retry" },
-    { "name": "devtools_start_failed", "value": "Failed to start DevTools" }
+    { "name": "devtools_start_failed", "value": "Failed to start DevTools" },
+    { "name": "exit", "value": "Exit" }
   ]
 }

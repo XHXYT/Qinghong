@@ -3,7 +3,7 @@ import { MenuEntry, MenuEntries } from '../../../common/constants/MenuEntries';
 import { appSettings } from '../../../common/entity/SettingsModel';
 import { QhState } from '../../../entryability/AppState';
 
-/** 网格单元格高度（图标 28 + 间距 + 两行标签） */
+/** 网格单元格高度（图标 28 + 间距） */
 const CELL_HEIGHT = 96
 
 @Builder
