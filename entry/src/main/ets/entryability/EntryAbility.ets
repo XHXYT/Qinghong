@@ -323,6 +323,10 @@ export default class EntryAbility extends UIAbility {
   private async initAppEnvironment(): Promise<void> {
     // 初始化上下文
     _QhState.Context = this.context
+    // 初始化资源/颜色工具：仅依赖 context，必须先于任何 await 执行——
+    // onCreate 不阻塞生命周期，UI 可交互时若未初始化，设置页 getString/parseColor 会直接抛错闪退
+    ResourceUtils.init(this.context)
+    ColorUtils.init(this.context)
     // 初始化首选项
     await preferenceUtil.init(this.context, AppConstants.PREFERENCE_FILE);
     // 初始化KV数据库
@@ -346,10 +350,6 @@ export default class EntryAbility extends UIAbility {
     hostsVM.syncToWeb()
     // 加载 WebDAV 同步配置
     await syncVM.loadConfig()
-    // 初始化颜色工具
-    ColorUtils.init(this.context)
-    // 初始化资源工具
-    ResourceUtils.init(this.context)
     // 设置深浅色模式
     SettingsUtils.setColorMode()
     // 应用语言偏好
