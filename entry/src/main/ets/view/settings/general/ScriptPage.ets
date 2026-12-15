@@ -124,7 +124,7 @@ struct ScriptPage {
     const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker()
     const options: picker.DocumentSelectOptions = {
       maxSelectNumber: 1,
-      fileSuffixFilters: ['.js', '.txt']
+      fileSuffixFilters: ['.js,.txt']
     }
     docPicker.select(options).then((uris: string[]): void => {
       if (uris.length === 0) {

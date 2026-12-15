@@ -181,14 +181,14 @@ struct HomeCustomizePage {
 
   /** 导入 Logo HTML：本地 .txt/.html/.htm 文件，仅填入编辑框，点应用后生效 */
   private importLogoHtml(): void {
-    this.pickTextFile(['.txt', '.html', '.htm'], (text: string): void => {
+    this.pickTextFile(['.txt,.html,.htm'], (text: string): void => {
       this.logoHtml = text
     })
   }
 
   /** 导入自定义 CSS：本地 .css/.txt 文件，仅填入编辑框，点应用后生效 */
   private importCustomCss(): void {
-    this.pickTextFile(['.css', '.txt'], (text: string): void => {
+    this.pickTextFile(['.css,.txt'], (text: string): void => {
       this.customCss = text
     })
   }

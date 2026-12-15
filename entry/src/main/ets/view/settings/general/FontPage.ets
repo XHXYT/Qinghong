@@ -38,7 +38,7 @@ struct FontPage {
     const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker()
     const options: picker.DocumentSelectOptions = {
       maxSelectNumber: 1,
-      fileSuffixFilters: ['.ttf', '.otf']
+      fileSuffixFilters: ['.ttf,.otf']
     }
     docPicker.select(options).then((uris: string[]) => {
       if (uris.length === 0) {

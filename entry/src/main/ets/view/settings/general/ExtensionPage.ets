@@ -86,7 +86,7 @@ struct ExtensionPage {
     const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker()
     const options: picker.DocumentSelectOptions = {
       maxSelectNumber: 1,
-      fileSuffixFilters: ['.crx', '.zip']
+      fileSuffixFilters: ['.crx,.zip']
     }
     docPicker.select(options).then((uris: string[]): void => {
       if (uris.length === 0) {

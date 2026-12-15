@@ -508,7 +508,7 @@ struct GeneralSettingsPage {
     const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker()
     const options: picker.DocumentSelectOptions = {
       maxSelectNumber: 1,
-      fileSuffixFilters: ['html', 'htm']
+      fileSuffixFilters: ['html,htm']
     }
     docPicker.select(options).then((uris: string[]): void => {
       if (uris.length === 0) {
