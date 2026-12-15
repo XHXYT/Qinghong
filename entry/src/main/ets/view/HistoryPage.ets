@@ -466,7 +466,7 @@ struct HistoryPage {
     Text(g.title)
       .fontSize(14)
       .fontColor($r('sys.color.font_secondary'))
-      .margin({ left: 4, bottom: 6, top: groupIndex === 0 ? 10 : 18 })
+      .margin({ left: 16, bottom: 6, top: 6 })
   }
 
   /**
@@ -609,7 +609,7 @@ struct HistoryPage {
         .justifyContent(FlexAlign.Center)
       } else {
         Stack({ alignContent: Alignment.TopStart }) {
-          List({ scroller: this.scroller }) {
+          List({ scroller: this.scroller, space: 12 }) {
             ForEach(this.groups, (g: HistoryGroup, groupIndex: number) => {
               // 分组卡片：组容器承载圆角卡片与行间分隔线；每个记录行为独立 ListItem（原生左滑删除）
               ListItemGroup({ header: this.groupHeader(g, groupIndex) }) {
