@@ -43,10 +43,11 @@ import { ExtPopupView } from '../components/extension/ExtPopupView';
 import { extensionVM } from '../viewmodel/ExtensionViewModel';
 import { DevToolsDock } from '../components/browser/DevToolsDock';
 import { devtoolsVM } from '../common/utils/DevTools';
-import { globalSheetVM, SHEET_ID_BOOKMARK_EDITOR, SHEET_ID_SNIFF_PANEL, SHEET_ID_EXT_POPUP, SHEET_ID_PICKER } from '../common/utils/ui/GlobalSheet';
+import { globalSheetVM, SHEET_ID_BOOKMARK_EDITOR, SHEET_ID_SNIFF_PANEL, SHEET_ID_EXT_POPUP, SHEET_ID_PICKER, SHEET_ID_IMPORT_DATA } from '../common/utils/ui/GlobalSheet';
 import { BookmarkEditor } from '../components/browser/BookmarkEditor';
 import { ResourceSniffPanel } from '../components/browser/ResourceSniffPanel';
 import { globalPickerConfig, SheetPicker } from '../components/SheetPicker';
+import { ImportDataSheet } from '../components/ImportDataSheet';
 
 /** 全局半模态内容：书签添加/编辑器 */
 @Builder
@@ -79,6 +80,12 @@ function GlobalPickerSheet() {
   })
 }
 
+/** 全局半模态内容：导入数据（Via 勾选/导入进度） */
+@Builder
+function GlobalImportDataSheet() {
+  ImportDataSheet()
+}
+
 @Entry
 @ComponentV2
 struct Index {
@@ -97,6 +104,7 @@ struct Index {
     globalSheetVM.register(SHEET_ID_SNIFF_PANEL, wrapBuilder(GlobalSniffPanelSheet))
     globalSheetVM.register(SHEET_ID_EXT_POPUP, wrapBuilder(GlobalExtPopupSheet))
     globalSheetVM.register(SHEET_ID_PICKER, wrapBuilder(GlobalPickerSheet))
+    globalSheetVM.register(SHEET_ID_IMPORT_DATA, wrapBuilder(GlobalImportDataSheet))
     globalSheetVM.onVisibilityChanged = (open: boolean): void => {
       this.globalSheetVisible = open
     }
@@ -1005,11 +1013,11 @@ struct Index {
       // 注意：同一节点只允许链一个 bindSheet——双绑定时第二个绑定重应用会立即关闭
       .bindSheet(this.globalSheetVisible, this.globalSheetBuilder(), {
         height: globalSheetVM.height,
-        width: globalSheetVM.width,
         preferType: globalSheetVM.preferType,
         dragBar: globalSheetVM.dragBar,
         showClose: globalSheetVM.showClose,
         backgroundColor: globalSheetVM.backgroundColor,
+        title: globalSheetVM.title,
         onDisappear: (): void => {
           globalSheetVM.onSheetDisappeared()
         }

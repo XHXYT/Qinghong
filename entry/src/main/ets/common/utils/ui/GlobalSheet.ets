@@ -22,6 +22,8 @@ export const SHEET_ID_SNIFF_PANEL: string = 'sniff_panel'
 export const SHEET_ID_EXT_POPUP: string = 'ext_popup'
 /** 已注册的全局半模态内容 id：全局单选选择器（设置页共用） */
 export const SHEET_ID_PICKER: string = 'picker'
+/** 已注册的全局半模态内容 id：导入数据（Via 勾选/导入进度） */
+export const SHEET_ID_IMPORT_DATA: string = 'import_data'
 
 /** 全局半模态打开参数 */
 export class GlobalSheetOptions {
@@ -35,21 +37,22 @@ export class GlobalSheetOptions {
   showClose: boolean = false
   /** 本次打开的关闭回调（手势或编程关闭，每次打开周期触发一次；可为 null） */
   onClosed: (() => void) | null = null
-  /** sheet 宽度（百分比字符串或 Dimension 单位值） */
-  width: Dimension = '100%'
   /** sheet 背景色 */
   backgroundColor: ResourceColor = $r('sys.color.comp_background_primary')
+  /** 系统自带标题（bindSheet title 选项，系统统一样式绘制于 dragBar 下方；undefined = 无标题） */
+  title: SheetTitleOptions | undefined = undefined
 
   constructor(height: Length = 560, preferType: SheetType = SheetType.BOTTOM,
     dragBar: boolean = true, showClose: boolean = false, onClosed: (() => void) | null = null,
-    width: Dimension = '100%', backgroundColor: ResourceColor = $r('sys.color.comp_background_primary')) {
+    backgroundColor: ResourceColor = $r('sys.color.comp_background_primary'),
+    title: SheetTitleOptions | undefined = undefined) {
     this.height = height
     this.preferType = preferType
     this.dragBar = dragBar
     this.showClose = showClose
     this.onClosed = onClosed
-    this.width = width
     this.backgroundColor = backgroundColor
+    this.title = title
   }
 }
 
@@ -65,8 +68,9 @@ export class GlobalSheetVM {
   @Trace preferType: SheetType = SheetType.BOTTOM
   @Trace dragBar: boolean = true
   @Trace showClose: boolean = false
-  @Trace width: Dimension = '100%'
   @Trace backgroundColor: ResourceColor = $r('sys.color.comp_background_primary')
+  /** 系统自带标题（宿主 bindSheet title 经 @Trace 重应用；undefined = 无标题） */
+  @Trace title: SheetTitleOptions | undefined = undefined
   /** 面板可见性真值（宿主经 onVisibilityChanged 同步到本地 @Local 驱动 bindSheet） */
   @Trace visible: boolean = false
   /** 宿主注册：驱动根节点 bindSheet isShow 的本地布尔 */
@@ -95,8 +99,8 @@ export class GlobalSheetVM {
     this.preferType = options.preferType
     this.dragBar = options.dragBar
     this.showClose = options.showClose
-    this.width = options.width
     this.backgroundColor = options.backgroundColor
+    this.title = options.title
     this.onClosed = options.onClosed
     this.sessionOpen = true
     this.setVisible(true)

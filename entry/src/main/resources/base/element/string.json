@@ -2721,6 +2721,42 @@
       "value": "导入数据失败，请选择有效的备份文件"
     },
     {
+      "name": "import",
+      "value": "导入"
+    },
+    {
+      "name": "import_select_title",
+      "value": "导入数据"
+    },
+    {
+      "name": "import_via_detected",
+      "value": "检测到 Via 备份，请选择要导入的内容"
+    },
+    {
+      "name": "import_section_favorites",
+      "value": "主页收藏"
+    },
+    {
+      "name": "import_section_home",
+      "value": "主页定制"
+    },
+    {
+      "name": "import_section_tabs",
+      "value": "会话标签"
+    },
+    {
+      "name": "import_section_count",
+      "value": "（%d 项）"
+    },
+    {
+      "name": "importing_data",
+      "value": "正在导入数据…"
+    },
+    {
+      "name": "importing_section",
+      "value": "正在导入%s…"
+    },
+    {
       "name": "export",
       "value": "导出"
     },

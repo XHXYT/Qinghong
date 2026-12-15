@@ -5,7 +5,6 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { SettingsScaffold, SettingsSection } from '../../../components/SettingsScaffold';
 import { QhState } from '../../../entryability/AppState';
 import { appSettings } from '../../../common/entity/SettingsModel';
-import { historyVM } from '../../../viewmodel/HistoryViewModel';
 import { bookmarkVM } from '../../../viewmodel/BookmarkViewModel';
 import { dataBackupVM, DataBackupViewModel } from '../../../viewmodel/DataBackupViewModel';
 import { CustomItemInfo, ItemActionType } from '../../../common/entity/CusItemInfo';
@@ -278,7 +277,7 @@ struct GeneralSettingsPage {
       this.bookmarkDialog?.open()
     }))
     g.items.push(this.textItem('import_data', $r('app.string.import_data'), '', (): void => {
-      this.importDataFromPicker()
+      dataBackupVM.openImportFromPicker()
     }))
     g.items.push(this.textItem('export_data', $r('app.string.export_data'), '', (): void => {
       this.exportDialog?.open()
@@ -529,34 +528,6 @@ struct GeneralSettingsPage {
       })
     }).catch((error: BusinessError): void => {
       console.error(`[GeneralSettings] 选择书签文件失败: ${error.code} ${error.message}`)
-    })
-  }
-
-  /** 导入数据：直接打开文件选择器，选择此前导出的 JSON 备份 */
-  private importDataFromPicker(): void {
-    const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker()
-    const options: picker.DocumentSelectOptions = {
-      maxSelectNumber: 1,
-      fileSuffixFilters: ['json', 'zip']
-    }
-    docPicker.select(options).then((uris: string[]): void => {
-      if (uris.length === 0) {
-        return
-      }
-      dataBackupVM.importDataFromUri(uris[0]).then((ok: boolean): void => {
-        if (ok) {
-          toastUtil.showToast({ message: $r('app.string.data_import_success') })
-          bookmarkVM.loadAll()
-          historyVM.loadAll()
-        } else {
-          toastUtil.showToast({ message: $r('app.string.data_import_failed') })
-        }
-      }).catch((error: BusinessError): void => {
-        console.error(`[GeneralSettings] 导入数据失败: ${error.code} ${error.message}`)
-        toastUtil.showToast({ message: $r('app.string.data_import_failed') })
-      })
-    }).catch((error: BusinessError): void => {
-      console.error(`[GeneralSettings] 选择备份文件失败: ${error.code} ${error.message}`)
     })
   }
 

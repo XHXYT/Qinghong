@@ -2721,6 +2721,42 @@
       "value": "Failed to import data. Please select a valid backup file"
     },
     {
+      "name": "import",
+      "value": "Import"
+    },
+    {
+      "name": "import_select_title",
+      "value": "Import Data"
+    },
+    {
+      "name": "import_via_detected",
+      "value": "Via backup detected. Choose what to import"
+    },
+    {
+      "name": "import_section_favorites",
+      "value": "Home favorites"
+    },
+    {
+      "name": "import_section_home",
+      "value": "Home customization"
+    },
+    {
+      "name": "import_section_tabs",
+      "value": "Session tabs"
+    },
+    {
+      "name": "import_section_count",
+      "value": " (%d items)"
+    },
+    {
+      "name": "importing_data",
+      "value": "Importing data..."
+    },
+    {
+      "name": "importing_section",
+      "value": "Importing %s..."
+    },
+    {
       "name": "export",
       "value": "Export"
     },

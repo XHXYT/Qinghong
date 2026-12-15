@@ -1,6 +1,6 @@
-import { fileIo } from '@kit.CoreFileKit';
-import { buffer } from '@kit.ArkTS';
-import { zlib } from '@kit.BasicServicesKit';
+import { fileIo, picker } from '@kit.CoreFileKit';
+import { buffer, util } from '@kit.ArkTS';
+import { zlib, BusinessError } from '@kit.BasicServicesKit';
 import { _QhState } from '../entryability/AppState';
 import BookmarkInfo from '../common/entity/BookmarkInfo';
 import HistoryInfo from '../common/entity/HistoryInfo';
@@ -32,6 +32,10 @@ import { AppConstants } from '../common/constants/AppConstants';
 import { HomeImageUtil } from '../common/utils/home/HomeImageUtil';
 import { createLogger } from '../common/utils/app/Logger';
 import { PublicDownloadDir } from '../common/utils/download/PublicDownloadDir';
+import { toastUtil } from '../common/utils/ui/ToastUtils';
+import { globalSheetVM, GlobalSheetOptions, SHEET_ID_IMPORT_DATA } from '../common/utils/ui/GlobalSheet';
+import { bookmarkVM } from './BookmarkViewModel';
+import { historyVM } from './HistoryViewModel';
 
 const logger = createLogger('DataBackup')
 
@@ -48,10 +52,33 @@ class ViaTabEntry {
   updated: number = 0
 }
 
+/** Via 导入可选数据段（预扫描结果，count 为预统计数量） */
+export class ViaImportSection {
+  key: string = ''
+  count: number = 0
+}
+
+/** 备份预扫描结果：kind 为 via/qinghong/html/json，via 附带可选数据段 */
+export class ImportScan {
+  kind: string = ''
+  tmpZip: string = ''
+  tmpDir: string = ''
+  baseDir: string = ''
+  content: string = ''
+  sections: ViaImportSection[] = []
+}
+
 /**
  * 数据备份/导入：书签 HTML（Netscape 格式）与全量数据 JSON
  */
+@ObservedV2
 export class DataBackupViewModel {
+
+  /** 导入数据全局半模态 UI 状态（sheet 内容读取，@Trace 驱动刷新） */
+  @Trace importScan: ImportScan | null = null
+  @Trace importSel: boolean[] = []
+  @Trace importBusy: boolean = false
+  @Trace importStep: string = ''
 
   private bookmarkDb: BookmarkDao | null = null
   private historyDb: HistoryDao | null = null
@@ -473,44 +500,244 @@ export class DataBackupViewModel {
   }
 
   /**
-   * 从 URI（文件选择器返回的 JSON/ZIP 备份）导入数据，返回是否成功；
-   * 按文件头自动识别：PK 开头走 zip（backup.json + 文件目录），否则按纯 JSON 解析
+   * 预扫描 URI 备份（文件选择器返回的 JSON/ZIP/HTML）：
+   * ZIP 解压定位 backup.json（qinghong）或 Via 导出目录（via，附带可选数据段），
+   * 其余按内容识别 Netscape 书签 HTML 或轻鸿 JSON 备份；无法识别返回 null。
+   * 成功后临时文件由调用方经 runImport/discardScan 清理
    */
-  async importDataFromUri(uri: string): Promise<boolean> {
+  async scanImportFromUri(uri: string): Promise<ImportScan | null> {
     const bytes: Uint8Array = await DataBackupViewModel.readBytesFromUri(uri)
     if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4B) {
-      return await this.importZipFromBytes(bytes)
+      return await this.scanZipFromBytes(bytes)
     }
-    return this.importDataFromContent(buffer.from(bytes.buffer).toString('utf-8'), null)
+    const text: string = buffer.from(bytes.buffer).toString('utf-8')
+    const scan: ImportScan = new ImportScan()
+    // Via/Chrome/Firefox 导出的 Netscape 书签 HTML：转书签导入
+    if (text.substring(0, 400).toLowerCase().indexOf('netscape-bookmark') >= 0) {
+      scan.kind = 'html'
+      scan.content = text
+      return scan
+    }
+    if (!DataBackupViewModel.isQinghongBackup(text)) {
+      logger.error('importScan', '无法识别的备份文件')
+      return null
+    }
+    scan.kind = 'json'
+    scan.content = text
+    return scan
   }
 
-  /** 解压 zip 备份到缓存目录，定位 backup.json（根目录或一级子目录）后按数据段恢复 */
-  private async importZipFromBytes(bytes: Uint8Array): Promise<boolean> {
+  /**
+   * 按预扫描结果执行导入，selected 为勾选的 Via 数据段 key（其余类型忽略），
+   * onProgress 回调当前步骤（数据段 key 或 restore），完成后清理临时文件
+   */
+  async runImport(scan: ImportScan, selected: string[], onProgress: (step: string) => void): Promise<boolean> {
+    let ok: boolean = false
+    try {
+      if (scan.kind === 'via') {
+        ok = await this.importViaFromBase(scan.baseDir, selected, onProgress)
+      } else if (scan.kind === 'qinghong') {
+        onProgress('restore')
+        ok = await this.importDataFromContent(scan.content, scan.baseDir)
+      } else if (scan.kind === 'html') {
+        onProgress('bookmarks')
+        ok = (await this.importBookmarksFromContent(scan.content)) > 0
+      } else if (scan.kind === 'json') {
+        onProgress('restore')
+        ok = await this.importDataFromContent(scan.content, null)
+      }
+    } finally {
+      this.discardScan(scan)
+    }
+    return ok
+  }
+
+  /** 丢弃预扫描结果（取消导入），清理解压临时文件 */
+  discardScan(scan: ImportScan): void {
+    if (scan.tmpZip !== '') {
+      DataBackupViewModel.unlinkQuiet(scan.tmpZip)
+      scan.tmpZip = ''
+    }
+    if (scan.tmpDir !== '') {
+      DataBackupViewModel.removeDirQuiet(scan.tmpDir)
+      scan.tmpDir = ''
+    }
+    scan.baseDir = ''
+    scan.content = ''
+    scan.sections = []
+  }
+
+  /** 导入半模态系统标题（bindSheet title 选项，系统统一样式绘制，内容区不再自绘标题） */
+  private importSheetTitle(): SheetTitleOptions {
+    return { title: $r('app.string.import_select_title') }
+  }
+
+  /** 导入数据入口：选择备份文件预扫描；Via 备份弹全局半模态勾选数据段，其余类型直接导入显示进度 */
+  openImportFromPicker(): void {
+    const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker()
+    const options: picker.DocumentSelectOptions = {
+      maxSelectNumber: 1,
+      fileSuffixFilters: ['json,zip']
+    }
+    docPicker.select(options).then((uris: string[]): void => {
+      if (uris.length === 0) {
+        return
+      }
+      this.scanImportFromUri(uris[0]).then((scan: ImportScan | null): void => {
+        if (scan === null) {
+          toastUtil.showToast({ message: $r('app.string.data_import_failed') })
+          return
+        }
+        this.importScan = scan
+        if (scan.kind === 'via') {
+          const sel: boolean[] = []
+          for (const s of scan.sections) {
+            sel.push(true)
+          }
+          this.importSel = sel
+          this.importBusy = false
+          this.importStep = ''
+          // 高度随勾选行数自适应（标题/副标题/按钮/内边距固定部分约 200）
+          globalSheetVM.open(SHEET_ID_IMPORT_DATA, new GlobalSheetOptions(200 + scan.sections.length * 48,
+            SheetType.CENTER, true, false, (): void => {
+              this.onImportSheetClosed()
+            }, $r('app.color.background_color_accent'), this.importSheetTitle()))
+          return
+        }
+        globalSheetVM.open(SHEET_ID_IMPORT_DATA, new GlobalSheetOptions(245, SheetType.CENTER, true, false,
+          (): void => {
+            this.onImportSheetClosed()
+          }, $r('app.color.background_color_accent'), this.importSheetTitle()))
+        this.startImport(scan, [])
+      }).catch((error: BusinessError): void => {
+        logger.error('importScan', `识别备份文件失败: ${error.code} ${error.message}`)
+        toastUtil.showToast({ message: $r('app.string.data_import_failed') })
+      })
+    }).catch((error: BusinessError): void => {
+      logger.error('importScan', `选择备份文件失败: ${error.code} ${error.message}`)
+    })
+  }
+
+  /** 导入半模态关闭回调（手势下滑/遮罩）：未开始导入时丢弃预扫描并复位状态 */
+  private onImportSheetClosed(): void {
+    if (!this.importBusy && this.importScan !== null) {
+      this.discardScan(this.importScan)
+      this.importScan = null
+    }
+    this.importSel = []
+    this.importStep = ''
+  }
+
+  /** 按勾选执行 Via 数据段导入 */
+  confirmImportSelection(): void {
+    const scan: ImportScan | null = this.importScan
+    if (scan === null) {
+      return
+    }
+    if (!this.importSel.includes(true)) {
+      toastUtil.showToast({ message: $r('app.string.data_export_none_selected') })
+      return
+    }
+    const selected: string[] = []
+    for (let i = 0; i < scan.sections.length && i < this.importSel.length; i++) {
+      if (this.importSel[i]) {
+        selected.push(scan.sections[i].key)
+      }
+    }
+    if (selected.length === 0) {
+      toastUtil.showToast({ message: $r('app.string.data_export_none_selected') })
+      return
+    }
+    this.startImport(scan, selected)
+  }
+
+  /** 执行导入并在半模态内显示步骤进度，完成后关闭 */
+  private startImport(scan: ImportScan, selected: string[]): void {
+    if (scan.kind === 'via' && selected.length > 0) {
+      this.importStep = selected[0]
+    } else if (scan.kind === 'html') {
+      this.importStep = 'bookmarks'
+    } else {
+      this.importStep = 'restore'
+    }
+    this.importBusy = true
+    // 勾选列表切换为进度态：sheet 高度收敛
+    globalSheetVM.height = 245
+    this.runImport(scan, selected, (step: string): void => {
+      this.importStep = step
+    }).then((ok: boolean): void => {
+      this.finishImport(ok)
+    }).catch((error: BusinessError): void => {
+      logger.error('import', `导入数据失败: ${error.code} ${error.message}`)
+      this.finishImport(false)
+    })
+  }
+
+  private finishImport(ok: boolean): void {
+    this.importBusy = false
+    globalSheetVM.close()
+    this.importScan = null
+    this.importSel = []
+    this.importStep = ''
+    if (ok) {
+      toastUtil.showToast({ message: $r('app.string.data_import_success') })
+      bookmarkVM.loadAll()
+      historyVM.loadAll()
+    } else {
+      toastUtil.showToast({ message: $r('app.string.data_import_failed') })
+    }
+  }
+
+  /** 取消导入：丢弃预扫描结果并清理临时文件 */
+  cancelImportScan(): void {
+    if (this.importScan !== null) {
+      this.discardScan(this.importScan)
+    }
+    this.importScan = null
+    this.importSel = []
+    this.importBusy = false
+    this.importStep = ''
+    globalSheetVM.close()
+  }
+
+  /** 校验文本是否为轻鸿 JSON 备份（含 app: qinghong 标识） */
+  private static isQinghongBackup(text: string): boolean {
+    try {
+      const raw: Record<string, Object> = JSON.parse(text) as Record<string, Object>
+      return (raw['app'] as string) === 'qinghong'
+    } catch (e) {
+      return false
+    }
+  }
+
+  /** 解压 zip 备份到缓存目录并识别类型：qinghong（backup.json）/ via（Via 安卓导出目录） */
+  private async scanZipFromBytes(bytes: Uint8Array): Promise<ImportScan | null> {
     const cacheDir: string = _QhState.Context.cacheDir
     const stamp: number = new Date().getTime()
-    const tmpZip: string = `${cacheDir}/qinghong_import_${stamp}.zip`
-    const tmpDir: string = `${cacheDir}/qinghong_import_${stamp}`
+    const scan: ImportScan = new ImportScan()
+    scan.tmpZip = `${cacheDir}/qinghong_import_${stamp}.zip`
+    scan.tmpDir = `${cacheDir}/qinghong_import_${stamp}`
     try {
       const buf: ArrayBuffer = new ArrayBuffer(bytes.byteLength)
       new Uint8Array(buf).set(bytes)
-      const file: fileIo.File = fileIo.openSync(tmpZip,
+      const file: fileIo.File = fileIo.openSync(scan.tmpZip,
         fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
       try {
         fileIo.writeSync(file.fd, buf)
       } finally {
         fileIo.closeSync(file)
       }
-      DataBackupViewModel.removeDirQuiet(tmpDir)
-      DataBackupViewModel.ensureDir(tmpDir)
-      await zlib.decompressFile(tmpZip, tmpDir)
-      let base: string = tmpDir
-      if (!fileIo.accessSync(`${tmpDir}/backup.json`)) {
+      DataBackupViewModel.removeDirQuiet(scan.tmpDir)
+      DataBackupViewModel.ensureDir(scan.tmpDir)
+      await zlib.decompressFile(scan.tmpZip, scan.tmpDir)
+      let base: string = scan.tmpDir
+      if (!DataBackupViewModel.exists(`${scan.tmpDir}/backup.json`)) {
         // 压缩目录时 zip 内可能带一层目录名
-        const names: string[] = fileIo.listFileSync(tmpDir)
+        const names: string[] = fileIo.listFileSync(scan.tmpDir)
         let found: boolean = false
         for (const name of names) {
-          const candidate: string = `${tmpDir}/${name}`
-          if (fileIo.accessSync(`${candidate}/backup.json`)) {
+          const candidate: string = `${scan.tmpDir}/${name}`
+          if (DataBackupViewModel.exists(`${candidate}/backup.json`)) {
             base = candidate
             found = true
             break
@@ -518,82 +745,101 @@ export class DataBackupViewModel {
         }
         if (!found) {
           // 非 Qinghong 备份：尝试识别 Via 安卓版导出（settings.txt + bookmarks.html 等）
-          const viaBase: string | null = DataBackupViewModel.findViaBase(tmpDir)
+          const viaBase: string | null = DataBackupViewModel.findViaBase(scan.tmpDir)
           if (viaBase !== null) {
-            return await this.importViaFromBase(viaBase)
+            scan.kind = 'via'
+            scan.baseDir = viaBase
+            scan.sections = DataBackupViewModel.scanViaSections(viaBase)
+            return scan
           }
-          logger.error('importZip', '备份 zip 中未找到 backup.json')
-          return false
+          logger.error('importScan', '备份 zip 中未找到 backup.json')
+          this.discardScan(scan)
+          return null
         }
       }
-      const content: string = DataBackupViewModel.readTextSync(`${base}/backup.json`)
-      return await this.importDataFromContent(content, base)
-    } finally {
-      DataBackupViewModel.unlinkQuiet(tmpZip)
-      DataBackupViewModel.removeDirQuiet(tmpDir)
+      scan.kind = 'qinghong'
+      scan.baseDir = base
+      scan.content = DataBackupViewModel.readTextSync(`${base}/backup.json`)
+      return scan
+    } catch (e) {
+      logger.error('importScan', `备份 zip 解压失败: ${e}`)
+      this.discardScan(scan)
+      return null
     }
   }
 
   /**
-   * 导入 Via 安卓版导出目录：
-   * bookmarks.html 书签（Netscape 格式，复用现有解析器）/ favorites.txt 主页收藏（转快速访问书签）
-   * / history.txt 历史 / settings.txt 内 filters 广告规则订阅 + script 元数据 / script-*.txt 用户脚本
-   * / tabs.txt 会话标签（按更新时间取前若干，容量上限内）/ bg.jpg 主页背景
+   * 导入 Via 安卓版导出目录，selected 为勾选的数据段 key：
+   * bookmarks（bookmarks.html Netscape 书签）/ favorites（主页收藏，转快速访问书签）
+   * / history（历史）/ filters（settings.txt 广告规则订阅）/ home（settings.txt 主页定制 + bg.jpg 背景）
+   * / scripts（script-*.txt 用户脚本，按元数据带更新源/开关）/ tabs（会话标签，按更新时间取前若干）
    */
-  private async importViaFromBase(base: string): Promise<boolean> {
+  private async importViaFromBase(base: string, selected: string[], onProgress: (step: string) => void): Promise<boolean> {
     try {
       let imported: number = 0
       // 书签
-      const bmPath: string = `${base}/bookmarks.html`
-      if (DataBackupViewModel.exists(bmPath)) {
-        imported += await this.importBookmarksFromContent(DataBackupViewModel.readTextSync(bmPath))
+      if (selected.includes('bookmarks')) {
+        onProgress('bookmarks')
+        const bmPath: string = `${base}/bookmarks.html`
+        if (DataBackupViewModel.exists(bmPath)) {
+          imported += await this.importBookmarksFromContent(DataBackupViewModel.readTextSync(bmPath))
+        }
       }
       // 主页收藏 → 快速访问书签
-      const favPath: string = `${base}/favorites.txt`
-      if (DataBackupViewModel.exists(favPath)) {
-        const lines: string[] = DataBackupViewModel.readTextSync(favPath).split('\n')
-        for (const line of lines) {
-          const rec: Record<string, Object> | null = DataBackupViewModel.parseJsonLine(line)
-          if (rec === null) {
-            continue
+      if (selected.includes('favorites')) {
+        onProgress('favorites')
+        const favPath: string = `${base}/favorites.txt`
+        if (DataBackupViewModel.exists(favPath)) {
+          const lines: string[] = DataBackupViewModel.readTextSync(favPath).split('\n')
+          for (const line of lines) {
+            const rec: Record<string, Object> | null = DataBackupViewModel.parseJsonLine(line)
+            if (rec === null) {
+              continue
+            }
+            const url: string = (rec['url'] as string) ?? ''
+            if (url === '') {
+              continue
+            }
+            const title: string = (rec['title'] as string) ?? url
+            const info: BookmarkInfo = new BookmarkInfo(title, url, true)
+            info.folder = ''
+            info.createTime = new Date().getTime() - imported
+            await this.upsertImported(info)
+            imported++
           }
-          const url: string = (rec['url'] as string) ?? ''
-          if (url === '') {
-            continue
-          }
-          const title: string = (rec['title'] as string) ?? url
-          const info: BookmarkInfo = new BookmarkInfo(title, url, true)
-          info.folder = ''
-          info.createTime = new Date().getTime() - imported
-          await this.upsertImported(info)
-          imported++
         }
       }
       // 历史（updated_at 秒级时间戳）
-      const hisPath: string = `${base}/history.txt`
-      if (DataBackupViewModel.exists(hisPath)) {
-        const lines: string[] = DataBackupViewModel.readTextSync(hisPath).split('\n')
-        for (const line of lines) {
-          const rec: Record<string, Object> | null = DataBackupViewModel.parseJsonLine(line)
-          if (rec === null) {
-            continue
+      if (selected.includes('history')) {
+        onProgress('history')
+        const hisPath: string = `${base}/history.txt`
+        if (DataBackupViewModel.exists(hisPath)) {
+          const lines: string[] = DataBackupViewModel.readTextSync(hisPath).split('\n')
+          for (const line of lines) {
+            const rec: Record<string, Object> | null = DataBackupViewModel.parseJsonLine(line)
+            if (rec === null) {
+              continue
+            }
+            const url: string = (rec['url'] as string) ?? ''
+            if (url === '') {
+              continue
+            }
+            const title: string = (rec['title'] as string) ?? url
+            let stamp: number = (rec['updated_at'] as number) ?? 0
+            if (stamp > 0 && stamp < 1e12) {
+              stamp *= 1000
+            }
+            await this.getHistoryDB().addVisit(title, url, stamp > 0 ? stamp : new Date().getTime())
           }
-          const url: string = (rec['url'] as string) ?? ''
-          if (url === '') {
-            continue
-          }
-          const title: string = (rec['title'] as string) ?? url
-          let stamp: number = (rec['updated_at'] as number) ?? 0
-          if (stamp > 0 && stamp < 1e12) {
-            stamp *= 1000
-          }
-          await this.getHistoryDB().addVisit(title, url, stamp > 0 ? stamp : new Date().getTime())
         }
       }
-      // settings.txt：filters 规则订阅 + script 元数据（按文件名索引）
+      // settings.txt：filters 规则订阅 + settings 行主页定制 + script 元数据（按文件名索引），按勾选逐行处理
       const scriptMeta: Record<string, ViaScriptMeta> = {}
       const setPath: string = `${base}/settings.txt`
-      if (DataBackupViewModel.exists(setPath)) {
+      let homeNotified: boolean = false
+      let filtersNotified: boolean = false
+      if (DataBackupViewModel.exists(setPath)
+        && (selected.includes('filters') || selected.includes('home') || selected.includes('scripts'))) {
         const lines: string[] = DataBackupViewModel.readTextSync(setPath).split('\n')
         let subsLoaded: boolean = false
         for (const line of lines) {
@@ -601,8 +847,45 @@ export class DataBackupViewModel {
           if (rec === null) {
             continue
           }
+          // settings 行：主页定制（taghome → Logo HTML、csstheme → 自定义 CSS，均为换行分隔的 base64）
+          const settingsRec: Object | undefined = rec['settings']
+          if (settingsRec !== undefined) {
+            if (!selected.includes('home')) {
+              continue
+            }
+            if (!homeNotified) {
+              onProgress('home')
+              homeNotified = true
+            }
+            const s: Record<string, Object> = settingsRec as Record<string, Object>
+            const taghome: string = ((s['taghome'] as string) ?? '').replace(/\s/g, '')
+            if (taghome !== '') {
+              const html: string = DataBackupViewModel.decodeBase64Text(taghome)
+              if (html !== '') {
+                appSettings.home_logo_html = html
+                appSettings.home_logo_mode = 'html'
+              }
+            }
+            const csstheme: string = ((s['csstheme'] as string) ?? '').replace(/\s/g, '')
+            if (csstheme !== '') {
+              const css: string = DataBackupViewModel.decodeBase64Text(csstheme)
+              if (css !== '') {
+                appSettings.home_custom_css = css
+                appSettings.home_custom_css_enabled = true
+              }
+            }
+            appSettings.save()
+            continue
+          }
           const filters: Object | undefined = rec['filters']
           if (filters !== undefined) {
+            if (!selected.includes('filters')) {
+              continue
+            }
+            if (!filtersNotified) {
+              onProgress('filters')
+              filtersNotified = true
+            }
             const f: Record<string, Object> = filters as Record<string, Object>
             const url: string = (f['url'] as string) ?? ''
             if (url === '') {
@@ -625,6 +908,9 @@ export class DataBackupViewModel {
           }
           const script: Object | undefined = rec['script']
           if (script !== undefined) {
+            if (!selected.includes('scripts')) {
+              continue
+            }
             const s: Record<string, Object> = script as Record<string, Object>
             const path: string = (s['path'] as string) ?? ''
             if (path === '') {
@@ -638,86 +924,94 @@ export class DataBackupViewModel {
         }
       }
       // 用户脚本：目录内全部 script-*.txt（含 settings.txt 未登记的本地脚本），按 settings 元数据带更新源/开关
-      const names: string[] = fileIo.listFileSync(base)
       let scriptsImported: number = 0
-      for (const name of names) {
-        if (!name.startsWith('script-') || !name.endsWith('.txt')) {
-          continue
-        }
-        const code: string = DataBackupViewModel.readTextSync(`${base}/${name}`)
-        if (code.indexOf('==UserScript==') < 0) {
-          logger.warn('importVia', `跳过非用户脚本文件: ${name}`)
-          continue
-        }
-        const meta: ViaScriptMeta | undefined = scriptMeta[name]
-        await scriptVM.addFromCode(code, meta === undefined ? '' : meta.url)
-        scriptsImported++
-        // Via 中已停用的脚本还原停用状态
-        if (meta !== undefined && !meta.enabled) {
-          const parsedName: string = UserScriptEngine.parseMeta(code).name
-          const saved: UserScriptInfo | null = await this.getUserScriptDB().queryByName(parsedName)
-          if (saved !== null) {
-            saved.enabled = false
-            await this.getUserScriptDB().update(saved)
+      if (selected.includes('scripts')) {
+        onProgress('scripts')
+        const names: string[] = fileIo.listFileSync(base)
+        for (const name of names) {
+          if (!name.startsWith('script-') || !name.endsWith('.txt')) {
+            continue
+          }
+          const code: string = DataBackupViewModel.readTextSync(`${base}/${name}`)
+          if (code.indexOf('==UserScript==') < 0) {
+            logger.warn('importVia', `跳过非用户脚本文件: ${name}`)
+            continue
+          }
+          const meta: ViaScriptMeta | undefined = scriptMeta[name]
+          await scriptVM.addFromCode(code, meta === undefined ? '' : meta.url)
+          scriptsImported++
+          // Via 中已停用的脚本还原停用状态
+          if (meta !== undefined && !meta.enabled) {
+            const parsedName: string = UserScriptEngine.parseMeta(code).name
+            const saved: UserScriptInfo | null = await this.getUserScriptDB().queryByName(parsedName)
+            if (saved !== null) {
+              saved.enabled = false
+              await this.getUserScriptDB().update(saved)
+            }
           }
         }
-      }
-      if (scriptsImported > 0) {
-        await scriptVM.loadAll()
+        if (scriptsImported > 0) {
+          await scriptVM.loadAll()
+        }
       }
       // 会话标签：按更新时间降序去重（含当前已开标签），导入至剩余标签容量上限
-      const tabsPath: string = `${base}/tabs.txt`
-      if (DataBackupViewModel.exists(tabsPath)) {
-        const entries: ViaTabEntry[] = []
-        const tabLines: string[] = DataBackupViewModel.readTextSync(tabsPath).split('\n')
-        for (const line of tabLines) {
-          const rec: Record<string, Object> | null = DataBackupViewModel.parseJsonLine(line)
-          if (rec === null) {
-            continue
+      if (selected.includes('tabs')) {
+        onProgress('tabs')
+        const tabsPath: string = `${base}/tabs.txt`
+        if (DataBackupViewModel.exists(tabsPath)) {
+          const entries: ViaTabEntry[] = []
+          const tabLines: string[] = DataBackupViewModel.readTextSync(tabsPath).split('\n')
+          for (const line of tabLines) {
+            const rec: Record<string, Object> | null = DataBackupViewModel.parseJsonLine(line)
+            if (rec === null) {
+              continue
+            }
+            const url: string = (rec['url'] as string) ?? ''
+            if (url === '' || url.startsWith('about:')) {
+              continue
+            }
+            const e: ViaTabEntry = new ViaTabEntry()
+            e.title = (rec['title'] as string) ?? url
+            e.url = url
+            e.updated = (rec['updated_at'] as number) ?? 0
+            entries.push(e)
           }
-          const url: string = (rec['url'] as string) ?? ''
-          if (url === '' || url.startsWith('about:')) {
-            continue
+          entries.sort((a: ViaTabEntry, b: ViaTabEntry): number => b.updated - a.updated)
+          const seen: Set<string> = new Set<string>()
+          for (const t of tabsVM.tabs) {
+            seen.add(t.url)
           }
-          const e: ViaTabEntry = new ViaTabEntry()
-          e.title = (rec['title'] as string) ?? url
-          e.url = url
-          e.updated = (rec['updated_at'] as number) ?? 0
-          entries.push(e)
-        }
-        entries.sort((a: ViaTabEntry, b: ViaTabEntry): number => b.updated - a.updated)
-        const seen: Set<string> = new Set<string>()
-        for (const t of tabsVM.tabs) {
-          seen.add(t.url)
-        }
-        const capacity: number = AppConstants.MAX_TABS - tabsVM.tabs.length
-        const origActive: number = tabsVM.activeTabId
-        let restored: number = 0
-        for (const e of entries) {
-          if (restored >= capacity) {
-            break
+          const capacity: number = AppConstants.MAX_TABS - tabsVM.tabs.length
+          const origActive: number = tabsVM.activeTabId
+          let restored: number = 0
+          for (const e of entries) {
+            if (restored >= capacity) {
+              break
+            }
+            if (seen.has(e.url)) {
+              continue
+            }
+            seen.add(e.url)
+            tabsVM.newTab(e.url, false, false, true)
+            restored++
           }
-          if (seen.has(e.url)) {
-            continue
+          if (restored > 0) {
+            tabsVM.switchTab(origActive)
           }
-          seen.add(e.url)
-          tabsVM.newTab(e.url, false, false, true)
-          restored++
+          logger.info('importVia', `会话标签导入 ${restored} 个`)
         }
-        if (restored > 0) {
-          tabsVM.switchTab(origActive)
-        }
-        logger.info('importVia', `会话标签导入 ${restored} 个`)
       }
       // 主页背景：bg.jpg 转存 home_media/bg.png 并设为背景
-      const bgPath: string = `${base}/bg.jpg`
-      if (DataBackupViewModel.exists(bgPath)) {
-        const dir: string = HomeImageUtil.ensureDir(`${_QhState.Context.filesDir}/home_media`)
-        if (await HomeImageUtil.savePicked(bgPath, `${dir}/bg.png`, 2560, 100)) {
-          appSettings.home_bg_image = `${dir}/bg.png`
-          appSettings.save()
-        } else {
-          logger.warn('importVia', 'bg.jpg 转存失败，跳过主页背景')
+      if (selected.includes('home')) {
+        const bgPath: string = `${base}/bg.jpg`
+        if (DataBackupViewModel.exists(bgPath)) {
+          const dir: string = HomeImageUtil.ensureDir(`${_QhState.Context.filesDir}/home_media`)
+          if (await HomeImageUtil.savePicked(bgPath, `${dir}/bg.png`, 2560, 100)) {
+            appSettings.home_bg_image = `${dir}/bg.png`
+            appSettings.save()
+          } else {
+            logger.warn('importVia', 'bg.jpg 转存失败，跳过主页背景')
+          }
         }
       }
       logger.info('importVia', `Via 导出导入完成：${imported} 条书签/收藏，${scriptsImported} 个脚本`)
@@ -728,12 +1022,12 @@ export class DataBackupViewModel {
     }
   }
 
-  /** Via 导出目录特征：settings.txt + （bookmarks.html / favorites.txt / history.txt）任一 */
+  /** Via 导出目录特征：Via 专属数据文件（bookmarks.html/favorites.txt/history.txt/tabs.txt）任一存在 */
   private static isViaExportDir(dir: string): boolean {
-    return DataBackupViewModel.exists(`${dir}/settings.txt`)
-      && (DataBackupViewModel.exists(`${dir}/bookmarks.html`)
-        || DataBackupViewModel.exists(`${dir}/favorites.txt`)
-        || DataBackupViewModel.exists(`${dir}/history.txt`))
+    return DataBackupViewModel.exists(`${dir}/bookmarks.html`)
+      || DataBackupViewModel.exists(`${dir}/favorites.txt`)
+      || DataBackupViewModel.exists(`${dir}/history.txt`)
+      || DataBackupViewModel.exists(`${dir}/tabs.txt`)
   }
 
   /** 根目录或一级子目录中定位 Via 导出目录，未找到返回 null */
@@ -744,12 +1038,87 @@ export class DataBackupViewModel {
     const names: string[] = fileIo.listFileSync(root)
     for (const name of names) {
       const candidate: string = `${root}/${name}`
-      if (DataBackupViewModel.exists(`${candidate}/settings.txt`)
-        && DataBackupViewModel.isViaExportDir(candidate)) {
+      if (DataBackupViewModel.isViaExportDir(candidate)) {
         return candidate
       }
     }
     return null
+  }
+
+  /** 扫描 Via 导出目录，枚举可导入数据段（含预统计数量），仅返回实际存在的段 */
+  private static scanViaSections(base: string): ViaImportSection[] {
+    const sections: ViaImportSection[] = []
+    const bmPath: string = `${base}/bookmarks.html`
+    if (DataBackupViewModel.exists(bmPath)) {
+      const html: string = DataBackupViewModel.readTextSync(bmPath)
+      sections.push(DataBackupViewModel.section('bookmarks', html.split('HREF=').length - 1))
+    }
+    const favPath: string = `${base}/favorites.txt`
+    if (DataBackupViewModel.exists(favPath)) {
+      sections.push(DataBackupViewModel.section('favorites', DataBackupViewModel.countUrlLines(favPath)))
+    }
+    const hisPath: string = `${base}/history.txt`
+    if (DataBackupViewModel.exists(hisPath)) {
+      sections.push(DataBackupViewModel.section('history', DataBackupViewModel.countUrlLines(hisPath)))
+    }
+    let hasHome: boolean = false
+    const setPath: string = `${base}/settings.txt`
+    if (DataBackupViewModel.exists(setPath)) {
+      const lines: string[] = DataBackupViewModel.readTextSync(setPath).split('\n')
+      let filterCount: number = 0
+      for (const line of lines) {
+        if (line.indexOf('"filters"') >= 0) {
+          filterCount++
+        }
+        if (line.indexOf('"settings"') >= 0
+          && (line.indexOf('taghome') >= 0 || line.indexOf('csstheme') >= 0)) {
+          hasHome = true
+        }
+      }
+      if (filterCount > 0) {
+        sections.push(DataBackupViewModel.section('filters', filterCount))
+      }
+    }
+    if (DataBackupViewModel.exists(`${base}/bg.jpg`)) {
+      hasHome = true
+    }
+    if (hasHome) {
+      sections.push(DataBackupViewModel.section('home', 0))
+    }
+    const names: string[] = fileIo.listFileSync(base)
+    let scriptCount: number = 0
+    for (const name of names) {
+      if (name.startsWith('script-') && name.endsWith('.txt')) {
+        scriptCount++
+      }
+    }
+    if (scriptCount > 0) {
+      sections.push(DataBackupViewModel.section('scripts', scriptCount))
+    }
+    const tabsPath: string = `${base}/tabs.txt`
+    if (DataBackupViewModel.exists(tabsPath)) {
+      sections.push(DataBackupViewModel.section('tabs', DataBackupViewModel.countUrlLines(tabsPath)))
+    }
+    return sections
+  }
+
+  private static section(key: string, count: number): ViaImportSection {
+    const s: ViaImportSection = new ViaImportSection()
+    s.key = key
+    s.count = count
+    return s
+  }
+
+  /** 统计 Via 单行 JSON 文本中含 url 字段的行数 */
+  private static countUrlLines(path: string): number {
+    const lines: string[] = DataBackupViewModel.readTextSync(path).split('\n')
+    let count: number = 0
+    for (const line of lines) {
+      if (line.indexOf('"url"') >= 0) {
+        count++
+      }
+    }
+    return count
   }
 
   /** 文件/目录是否存在（不抛异常） */
@@ -771,6 +1140,17 @@ export class DataBackupViewModel {
       return JSON.parse(t) as Record<string, Object>
     } catch (e) {
       return null
+    }
+  }
+
+  /** base64 文本解码（输入需先去除空白），失败返回空串 */
+  private static decodeBase64Text(text: string): string {
+    try {
+      const bytes: Uint8Array = new util.Base64Helper().decodeSync(text)
+      return buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf-8')
+    } catch (e) {
+      logger.warn('importVia', `base64 解码失败: ${e}`)
+      return ''
     }
   }
 
