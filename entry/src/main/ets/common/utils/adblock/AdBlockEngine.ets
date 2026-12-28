@@ -68,6 +68,10 @@ export class AdBlockEngine {
   private syncing: boolean = false
   private syncQueued: boolean = false
 
+  // 连续追加规则时，先让同步读取方看到最新文本，磁盘写入按提交顺序执行
+  private pendingCustomRules: string | undefined = undefined
+  private customWrite: Promise<boolean> = Promise.resolve(true)
+
   /** 自定义规则沙箱文件 */
   static customRulesFile(): string {
     return `${_QhState.Context.filesDir}/adblock/custom_rules.txt`
@@ -94,16 +98,49 @@ export class AdBlockEngine {
 
   /** 读取自定义规则文件内容（编辑页回显用） */
   loadCustomRulesSync(): string {
-    return this.readTextFile(AdBlockEngine.customRulesFile())
+    if (this.pendingCustomRules !== undefined) {
+      return this.pendingCustomRules
+    }
+    const path: string = AdBlockEngine.customRulesFile()
+    try {
+      return fileIo.accessSync(path) ? fileIo.readTextSync(path) : ''
+    } catch (e) {
+      logger.error(`loadCustomRulesSync 失败: ${e}`)
+      return ''
+    }
   }
 
   /** 保存自定义规则并同步到内核 */
   async saveCustomRules(text: string): Promise<void> {
-    try {
-      this.writeTextFile(AdBlockEngine.customRulesFile(), text)
+    this.pendingCustomRules = text
+    const write: Promise<boolean> = this.customWrite.then(async (): Promise<boolean> => {
+      try {
+        await this.writeTextFile(AdBlockEngine.customRulesFile(), text)
+        return true
+      } catch (e) {
+        logger.error(`saveCustomRules 失败: ${e}`)
+        return false
+      }
+    })
+    this.customWrite = write
+    const saved: boolean = await write
+    if (this.customWrite === write) {
+      this.pendingCustomRules = undefined
+    }
+    if (saved) {
       await this.syncToWebEngine()
-    } catch (e) {
-      logger.error(`saveCustomRules 失败: ${e}`)
+    }
+  }
+
+  /** 读取期间若有新保存，等写入完成后重读，避免合并尚未写完的文件 */
+  private async readCustomRules(): Promise<string> {
+    while (true) {
+      const write: Promise<boolean> = this.customWrite
+      await write
+      const text: string = await this.readTextFile(AdBlockEngine.customRulesFile())
+      if (write === this.customWrite) {
+        return text
+      }
     }
   }
 
@@ -122,13 +159,15 @@ export class AdBlockEngine {
     try {
       const t0: number = Date.now()
       const parts: string[] = []
-      parts.push(this.loadCustomRulesSync())
+      parts.push(await this.readCustomRules())
       for (const sub of adBlockSubsStore.subs) {
         if (!sub.enabled) {
           continue
         }
-        parts.push(this.readTextFile(adBlockSubsStore.rulesPath(sub)))
-        await AdBlockEngine.yieldToUI()
+        parts.push(await this.readTextFile(adBlockSubsStore.rulesPath(sub)))
+      }
+      if (this.syncQueued) {
+        return
       }
       let content: string = parts.join('\n')
       if (content.trim() === '') {
@@ -137,13 +176,13 @@ export class AdBlockEngine {
       }
       const replace: boolean = !appSettings.ad_block_builtin
       const hash: string = `${AdBlockEngine.hashStr(content)}_${replace ? '1' : '0'}`
-      if (hash === this.readTextFile(AdBlockEngine.webRulesHashFile()).trim()) {
+      if (hash === (await this.readTextFile(AdBlockEngine.webRulesHashFile())).trim()) {
         logger.info(`syncToWebEngine 规则未变化，跳过（长度 ${content.length}）`)
         return
       }
-      this.writeTextFile(AdBlockEngine.webRulesFile(), content)
+      await this.writeTextFile(AdBlockEngine.webRulesFile(), content)
       webview.AdsBlockManager.setAdsBlockRules(AdBlockEngine.webRulesFile(), replace)
-      this.writeTextFile(AdBlockEngine.webRulesHashFile(), hash)
+      await this.writeTextFile(AdBlockEngine.webRulesHashFile(), hash)
       logger.info(`syncToWebEngine 规则已更新: 哈希 ${hash} replace ${replace} 长度 ${content.length} 耗时 ${Date.now() - t0}ms`)
     } catch (e) {
       logger.error(`syncToWebEngine 失败: ${e}`)
@@ -181,10 +220,10 @@ export class AdBlockEngine {
   }
 
   /** 读文本文件（不存在或失败返回空串） */
-  private readTextFile(path: string): string {
+  private async readTextFile(path: string): Promise<string> {
     try {
-      if (fileIo.accessSync(path)) {
-        return fileIo.readTextSync(path)
+      if (await fileIo.access(path)) {
+        return await fileIo.readText(path)
       }
     } catch (e) {
       logger.error(`readTextFile 失败: ${e}`)
@@ -193,17 +232,17 @@ export class AdBlockEngine {
   }
 
   /** 写文本文件（目录不存在时自动创建） */
-  private writeTextFile(path: string, text: string): void {
+  private async writeTextFile(path: string, text: string): Promise<void> {
     const dir: string = path.substring(0, path.lastIndexOf('/'))
-    if (!fileIo.accessSync(dir)) {
-      fileIo.mkdirSync(dir, true)
+    if (!(await fileIo.access(dir))) {
+      await fileIo.mkdir(dir, true)
     }
-    const file: fileIo.File = fileIo.openSync(path,
+    const file: fileIo.File = await fileIo.open(path,
       fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
     try {
-      fileIo.writeSync(file.fd, text)
+      await fileIo.write(file.fd, text)
     } finally {
-      fileIo.closeSync(file)
+      await fileIo.close(file)
     }
   }
 
@@ -214,15 +253,6 @@ export class AdBlockEngine {
       h = ((h << 5) + h + s.charCodeAt(i)) | 0
     }
     return h >>> 0
-  }
-
-  /** 让出主线程一拍（合并大订阅文件间隙给渲染任务插队） */
-  private static yieldToUI(): Promise<void> {
-    return new Promise<void>((resolve: (v: void) => void) => {
-      setTimeout((): void => {
-        resolve()
-      }, 0)
-    })
   }
 }
 
